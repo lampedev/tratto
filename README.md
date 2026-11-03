@@ -11,7 +11,7 @@ Inchiostro a bassa latenza, PDF **vettoriali** nitidi a qualsiasi zoom, tutto of
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![androidx.ink](https://img.shields.io/badge/androidx.ink-1.1-1E63D6)
-![Versione](https://img.shields.io/badge/versione-1.4.1-D97757)
+![Versione](https://img.shields.io/badge/versione-1.4.2-D97757)
 ![Permessi](https://img.shields.io/badge/permessi-nessuno-2E7D32)
 
 </div>
@@ -130,6 +130,7 @@ qualsiasi tablet Android 14+ con un pennino.
 - **Sincronizzazione con una cartella**, per esempio su Google Drive:
   - Tratto copia il PDF di ogni quaderno ripetendo lo stesso albero di cartelle.
   - Riscrive solo i quaderni cambiati e segue rinomine, spostamenti ed eliminazioni.
+  - Un quaderno o una cartella spostati non rifanno il PDF: Tratto sposta il file che c'è già, se i collegamenti del PDF restano validi.
   - Non sovrascrive mai file che non ha scritto lui.
 
 ### 🔒 Privacy e affidabilità
@@ -238,7 +239,7 @@ Ogni versione nuova di `strokes.bin` legge anche quelle vecchie.
 
 ## Stato
 
-Il progetto è giovane (versione **1.4.1**) e va avanti a piccoli passi: un miglioramento per versione, provato in
+Il progetto è giovane (versione **1.4.2**) e va avanti a piccoli passi: un miglioramento per versione, provato in
 emulatore e poi sul tablet. Le prossime idee:
 
 - caselle di testo (servirebbero anche per il testo digitato delle note di Samsung Notes);

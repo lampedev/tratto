@@ -23,7 +23,8 @@ import java.io.IOException
  * In sync.json si ricorda dove ha scritto ogni quaderno (percorso di nomi, non l'id del documento:
  * con alcuni provider l'id cambia quando si rinomina una cartella) e quale versione, così:
  * - riscrive solo i quaderni cambiati;
- * - se un quaderno è rinominato, spostato o eliminato, toglie la copia vecchia;
+ * - se un quaderno è solo rinominato o spostato sposta la sua copia, senza rifare il PDF (se il
+ *   provider lo permette e i collegamenti del PDF restano gli stessi); se è eliminato toglie la copia;
  * - non tocca mai un file che non ha scritto lui (stesso nome già presente → "Titolo (2).pdf"),
  *   e cancella o rinomina solo cartelle create da lui.
  */
@@ -35,7 +36,8 @@ class FolderSync(context: Context) {
     /** Cartella di destinazione; [label] è da mostrare ("OneDrive › Tratto"). */
     class Target(val uri: Uri, val label: String, val lastSync: Long)
 
-    class Result(val written: Int, val unchanged: Int, val removed: Int, val failed: List<String>, val cancelled: Boolean)
+    /** [moved]: copie solo spostate o rinominate, senza rifare il PDF. */
+    class Result(val written: Int, val unchanged: Int, val removed: Int, val failed: List<String>, val cancelled: Boolean, val moved: Int = 0)
 
     /** [links]: dove stavano i PDF dei quaderni collegati quando si è scritto questo (se cambiano, si riscrive). */
     private class NbRecord(val path: List<String>, val updatedAt: Long, val links: String = "")
@@ -175,30 +177,50 @@ class FolderSync(context: Context) {
             PdfLinks.Remote(relativePath(from.dropLast(1), to), page, meta.format.heightPt.toFloat(), pointUsable = !meta.fromPdf)
         }
 
+        // i collegamenti come sono scritti nel PDF: percorsi relativi dalla cartella del quaderno
+        fun relLinks(path: List<String>, sig: String) =
+            sig.split("|").filter { it.isNotEmpty() }.map { t -> if (t == "-") t else relativePath(path.dropLast(1), t.split("/")).lowercase() }
+
+        // già copiati così come sono: non si toccano e non si controlla nemmeno il cloud
+        val todo = notebooks.filter { nb ->
+            val rec = st.notebooks[nb.id]
+            rec == null || key(rec.path) != key(nbPath.getValue(nb.id)) || rec.updatedAt != nb.updatedAt || rec.links != linkSig(nb)
+        }
         var written = 0
-        var unchanged = 0
+        var moved = 0
+        val unchanged = notebooks.size - todo.size
         var removed = 0
         val failed = ArrayList<String>()
-        for ((i, nb) in notebooks.withIndex()) {
-            if (cancelled()) return finish(st, folderPath, tree, createdDirs, Result(written, unchanged, removed, failed, cancelled = true))
-            onProgress(i, notebooks.size, nb.title)
+        for ((i, nb) in todo.withIndex()) {
+            if (cancelled()) return finish(st, folderPath, tree, createdDirs, Result(written, unchanged, removed, failed, cancelled = true, moved))
+            onProgress(i, todo.size, nb.title)
             val path = nbPath.getValue(nb.id)
             val rec = st.notebooks[nb.id]
-            // già copiato così com'è: non si controlla nemmeno il cloud
             val sig = linkSig(nb)
-            if (rec != null && key(rec.path) == key(path) && rec.updatedAt == nb.updatedAt && rec.links == sig) {
-                unchanged++
-                continue
-            }
             try {
                 val dirId = ensureDir(path.dropLast(1))
+                // solo spostato o rinominato, con gli stessi collegamenti: si sposta il file che c'è già
+                if (rec != null && rec.updatedAt == nb.updatedAt && key(rec.path) !in assigned && relLinks(rec.path, rec.links) == relLinks(path, sig)) {
+                    val e = tree.moveFile(rec.path, dirId, path.last())
+                    if (e != null) {
+                        st.notebooks[nb.id] = NbRecord(path.dropLast(1) + e.name, nb.updatedAt, sig)
+                        save(st)
+                        moved++
+                        continue
+                    }
+                }
                 val existing = tree.children(dirId)[path.last().lowercase()]?.takeIf { !it.isDir }
-                val pdf = Exporter.exportPdf(context, repo.build(repo.readRaw(nb.id)).doc, remote = remoteFor(path))
+                val t0 = SystemClock.uptimeMillis()
+                val doc = repo.build(repo.readRaw(nb.id)).doc
+                val t1 = SystemClock.uptimeMillis()
+                val pdf = Exporter.exportPdf(context, doc, remote = remoteFor(path))
+                val t2 = SystemClock.uptimeMillis()
                 val name = try {
                     writeFile(tree, dirId, path.last(), existing, pdf)
                 } finally {
                     pdf.delete()
                 }
+                android.util.Log.i("Tratto", "sync ${nb.title}: lettura ${t1 - t0} ms, PDF ${t2 - t1} ms, copia ${SystemClock.uptimeMillis() - t2} ms")
                 val finalPath = path.dropLast(1) + name
                 // rinominato o spostato: via la copia vecchia (se il posto non è stato preso da un altro)
                 if (rec != null && key(rec.path) != key(finalPath) && key(rec.path) !in assigned) tree.deleteFile(rec.path)
@@ -220,8 +242,8 @@ class FolderSync(context: Context) {
             if (key(rec.path) !in assigned && tree.deleteFile(rec.path)) removed++
             st.notebooks.remove(id)
         }
-        onProgress(notebooks.size, notebooks.size, "")
-        return finish(st, folderPath, tree, createdDirs, Result(written, unchanged, removed, failed, cancelled = false))
+        onProgress(todo.size, todo.size, "")
+        return finish(st, folderPath, tree, createdDirs, Result(written, unchanged, removed, failed, cancelled = false, moved))
     }
 
     /** Aggiorna le cartelle ricordate e toglie quelle nostre rimaste vuote (cartelle eliminate o spostate). */
@@ -383,6 +405,45 @@ class FolderSync(context: Context) {
                 cache.remove(e.id)
             }
             return ok
+        }
+
+        /**
+         * Sposta e/o rinomina il file [from] in [name] nella cartella [toDirId], senza riscriverlo.
+         * null se il provider non lo sa fare o il nome è già preso: allora si rifà il PDF.
+         */
+        fun moveFile(from: List<String>, toDirId: String, name: String): Entry? {
+            val parent = find(from.dropLast(1))?.takeIf { it.isDir } ?: return null
+            val e = children(parent.id)[from.last().lowercase()]?.takeIf { !it.isDir } ?: return null
+            if (parent.id == toDirId) return if (e.name == name) e else renameFile(parent.id, e, name)
+            if (children(toDirId).containsKey(name.lowercase())) return null
+            if (e.name == name) return moveTo(e, parent.id, toDirId)
+            // il nome nuovo si dà dove è libero, prima di partire o una volta arrivati;
+            // se il secondo passo non riesce si torna com'era
+            renameFile(parent.id, e, name)?.let { r ->
+                return moveTo(r, parent.id, toDirId) ?: run { renameFile(parent.id, r, e.name); null }
+            }
+            val m = moveTo(e, parent.id, toDirId) ?: return null
+            return renameFile(toDirId, m, name) ?: run { moveTo(m, toDirId, parent.id); null }
+        }
+
+        private fun moveTo(e: Entry, fromDirId: String, toDirId: String): Entry? {
+            if (children(toDirId).containsKey(e.name.lowercase())) return null
+            val u = runCatching { DocumentsContract.moveDocument(resolver, docUri(e.id), docUri(fromDirId), docUri(toDirId)) }.getOrNull() ?: return null
+            children(fromDirId).remove(e.name.lowercase())
+            val out = Entry(DocumentsContract.getDocumentId(u), e.name, isDir = false)
+            children(toDirId)[out.name.lowercase()] = out
+            return out
+        }
+
+        private fun renameFile(dirId: String, e: Entry, name: String): Entry? {
+            val dir = children(dirId)
+            if (!e.name.equals(name, ignoreCase = true) && dir.containsKey(name.lowercase())) return null
+            val u = runCatching { DocumentsContract.renameDocument(resolver, docUri(e.id), name) }.getOrNull() ?: return null
+            // il provider può aggiustare il nome: vale quello che dice lui
+            val out = Entry(DocumentsContract.getDocumentId(u), runCatching { displayName(u) }.getOrNull() ?: name, isDir = false)
+            dir.remove(e.name.lowercase())
+            dir[out.name.lowercase()] = out
+            return out
         }
 
         fun deleteFile(path: List<String>): Boolean {

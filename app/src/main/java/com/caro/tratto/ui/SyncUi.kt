@@ -68,7 +68,7 @@ internal fun SyncProgressDialog(progress: SyncProgress, label: String?, onStop: 
                         progress.stopping -> "Mi fermo dopo questo quaderno…"
                         progress.total == 0 -> "Guardo cosa c'è nella cartella…"
                         progress.done >= progress.total -> "Riordino la cartella…"
-                        else -> "Quaderno ${progress.done + 1} di ${progress.total} · ${progress.title}"
+                        else -> "Aggiorno ${progress.done + 1} di ${progress.total} · ${progress.title}"
                     },
                 )
                 if (label != null) {
@@ -102,13 +102,15 @@ internal fun SyncOutcomeDialog(outcome: SyncOutcome, onPick: () -> Unit, onDismi
                     Text(outcome.error.orEmpty().replaceFirstChar { it.uppercase() })
                 } else {
                     Text(
-                        when (r.written) {
-                            0 -> "Nessun quaderno da aggiornare"
-                            1 -> "Aggiornato 1 quaderno"
+                        when {
+                            r.written == 0 && r.moved == 0 -> "Nessun quaderno da aggiornare"
+                            r.written == 0 -> "Nessun PDF da rifare"
+                            r.written == 1 -> "Aggiornato 1 quaderno"
                             else -> "Aggiornati ${r.written} quaderni"
                         },
                     )
-                    if (r.written > 0 && r.unchanged > 0) Text("Già a posto: ${r.unchanged}")
+                    if (r.moved > 0) Text("Spostati o rinominati senza rifare il PDF: ${r.moved}")
+                    if (r.written + r.moved > 0 && r.unchanged > 0) Text("Già a posto: ${r.unchanged}")
                     if (r.removed > 0) Text("Copie tolte (quaderni eliminati): ${r.removed}")
                     if (r.failed.isNotEmpty()) Text("Non riusciti: ${r.failed.joinToString(", ")} (riprova più tardi)")
                 }
