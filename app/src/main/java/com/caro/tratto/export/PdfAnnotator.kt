@@ -114,7 +114,7 @@ internal object PdfAnnotator {
                 cs.drawImage(x, 0f, 0f, 1f, 1f)
                 cs.restoreGraphicsState()
             }
-            val states = HashMap<Int, PDExtendedGraphicsState>()
+            val states = HashMap<Pair<Int, Boolean>, PDExtendedGraphicsState>()
             val path = Path()
             // evidenziatore sotto, poi il resto: come sullo schermo
             for (ns in page.strokes) if (ns.tool == ToolKind.HIGHLIGHTER) fillStroke(cs, ns, path, states)
@@ -150,11 +150,18 @@ internal object PdfAnnotator {
         else -> Matrix(1f, 0f, 0f, -1f, c.lowerLeftX, c.upperRightY)
     }
 
-    private fun fillStroke(cs: PDPageContentStream, ns: NoteStroke, path: Path, states: HashMap<Int, PDExtendedGraphicsState>) {
+    private fun fillStroke(cs: PDPageContentStream, ns: NoteStroke, path: Path, states: HashMap<Pair<Int, Boolean>, PDExtendedGraphicsState>) {
         val color = ns.stroke.brush.colorIntArgb
         val alpha = ((color ushr 24) * Brushes.opacityMultiplier(ns.tool)).toInt().coerceIn(0, 255)
         if (alpha == 0) return
-        val gs = states.getOrPut(alpha) { PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = alpha / 255f } }
+        // evidenziatore in "moltiplica": il testo del PDF sotto resta nero (come le evidenziazioni di Acrobat)
+        val multiply = ns.tool == ToolKind.HIGHLIGHTER
+        val gs = states.getOrPut(alpha to multiply) {
+            PDExtendedGraphicsState().apply {
+                nonStrokingAlphaConstant = alpha / 255f
+                if (multiply) blendMode = com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode.MULTIPLY
+            }
+        }
         cs.setGraphicsStateParameters(gs)
         cs.setNonStrokingColor(color shr 16 and 0xFF, color shr 8 and 0xFF, color and 0xFF)
         val shape = ns.stroke.shape

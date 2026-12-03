@@ -6,6 +6,7 @@ import com.caro.tratto.model.NoteStroke
 import com.caro.tratto.model.NotebookDocument
 import com.caro.tratto.model.PageImage
 import androidx.ink.geometry.Intersection.intersects
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -163,20 +164,63 @@ internal class SelectionController(
     private fun commitTransform() {
         val d = doc() ?: return
         if (t.isIdentity) return
+        // la selezione va alla pagina dove cade il suo centro: portata sulla pagina dopo, ci passa
+        // (prima restava della pagina di partenza, fuori dal foglio, e non si vedeva più)
+        val from = page
+        val centerY = vp.pageTop(from) + t.mapY(bounds.centerY())
+        val to = floor(centerY / (vp.pageH + Viewport.GAP_PT)).toInt().coerceIn(0, d.pages.size - 1)
+        if (to != from) {
+            t.dy += vp.pageTop(from) - vp.pageTop(to)
+            // se ci sta, tutta dentro il foglio nuovo: un pezzo oltre il bordo non si vedrebbe
+            val top = t.mapY(bounds.top)
+            val bottom = t.mapY(bounds.bottom)
+            if (bottom - top <= vp.pageH) {
+                if (top < 0f) t.dy -= top
+                if (bottom > vp.pageH) t.dy -= bottom - vp.pageH
+            }
+        }
         val before = selected
         val after = before.map { transformStroke(it, t) }
-        val list = d.pages[page].strokes
-        for (i in before.indices) {
-            val at = list.indexOfFirst { it === before[i] }
-            if (at >= 0) list[at] = after[i]
+        val edits = ArrayList<Edit>()
+        if (to == from) {
+            val list = d.pages[from].strokes
+            for (i in before.indices) {
+                val at = list.indexOfFirst { it === before[i] }
+                if (at >= 0) list[at] = after[i]
+            }
+            edits.add(Edit.ReplaceStrokes(from, before, after))
+        } else {
+            edits.add(Edit.RemoveStrokes(removeFrom(d, from, before)))
+            d.pages[to].strokes.addAll(after)
+            edits.add(Edit.AddStrokes(to, after))
         }
-        val edits = arrayListOf<Edit>(Edit.ReplaceStrokes(page, before, after))
         val movedImages = selectedImages.map { it.moved({ x, y -> t.mapX(x) to t.mapY(y) }, t.k) }
-        if (selectedImages.isNotEmpty()) edits.add(replaceImages(d, selectedImages, movedImages))
+        if (selectedImages.isNotEmpty()) {
+            if (to == from) {
+                edits.add(replaceImages(d, from, selectedImages, movedImages))
+            } else {
+                edits.add(replaceImages(d, from, selectedImages, emptyList()))
+                edits.add(replaceImages(d, to, emptyList(), movedImages))
+            }
+        }
         undoStack.push(if (edits.size == 1) edits[0] else Edit.Compound(edits))
         t.reset()
-        setSelected(page, after, movedImages)
-        onEdited(setOf(page))
+        setSelected(to, after, movedImages)
+        onEdited(setOf(from, to))
+    }
+
+    /** Toglie [strokes] dalla pagina [p]; le rimozioni servono ad annullare. */
+    private fun removeFrom(d: NotebookDocument, p: Int, strokes: List<NoteStroke>): List<Removal> {
+        val list = d.pages[p].strokes
+        val set = strokes.toIdentitySet()
+        val removals = ArrayList<Removal>()
+        for (i in list.indices.reversed()) {
+            if (list[i] in set) {
+                removals.add(Removal(p, i, list[i]))
+                list.removeAt(i)
+            }
+        }
+        return removals
     }
 
     // ---------------- azioni sulla selezione ----------------
@@ -184,17 +228,8 @@ internal class SelectionController(
     fun delete() {
         val d = doc() ?: return
         if (!hasSelection) return
-        val list = d.pages[page].strokes
-        val set = selected.toIdentitySet()
-        val removals = ArrayList<Removal>()
-        for (i in list.indices.reversed()) {
-            if (list[i] in set) {
-                removals.add(Removal(page, i, list[i]))
-                list.removeAt(i)
-            }
-        }
-        val edits = arrayListOf<Edit>(Edit.RemoveStrokes(removals))
-        if (selectedImages.isNotEmpty()) edits.add(replaceImages(d, selectedImages, emptyList()))
+        val edits = arrayListOf<Edit>(Edit.RemoveStrokes(removeFrom(d, page, selected)))
+        if (selectedImages.isNotEmpty()) edits.add(replaceImages(d, page, selectedImages, emptyList()))
         undoStack.push(if (edits.size == 1) edits[0] else Edit.Compound(edits))
         val p = page
         clear()
@@ -268,16 +303,16 @@ internal class SelectionController(
         setSelected(p, strokes, images)
     }
 
-    /** Sostituisce nella pagina le immagini [from] con [to] (stesse posizioni) e ritorna l'edit. */
-    private fun replaceImages(d: NotebookDocument, from: List<PageImage>, to: List<PageImage>): Edit {
-        val imgs = d.pages[page].images
+    /** Sostituisce nella pagina [p] le immagini [from] con [to] e ritorna l'edit. */
+    private fun replaceImages(d: NotebookDocument, p: Int, from: List<PageImage>, to: List<PageImage>): Edit {
+        val imgs = d.pages[p].images
         val before = ArrayList(imgs)
         val set = from.toIdentitySet()
         val kept = imgs.filter { it !in set }
         imgs.clear()
         imgs.addAll(kept)
         imgs.addAll(to)
-        return Edit.PageImages(page, before, ArrayList(imgs))
+        return Edit.PageImages(p, before, ArrayList(imgs))
     }
 
     fun clear() {

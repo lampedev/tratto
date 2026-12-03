@@ -1,6 +1,7 @@
 package com.caro.tratto.export
 
 import android.graphics.Bitmap
+import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -104,12 +105,17 @@ object PageRenderer {
 
     private fun drawStroke(canvas: Canvas, ns: NoteStroke, path: Path, paint: Paint) = fillStroke(canvas, ns, path, paint)
 
-    /** Riempie il contorno del tratto (coordinate pagina) con il colore del pennello. */
+    /**
+     * Riempie il contorno del tratto (coordinate pagina) con il colore del pennello.
+     * L'evidenziatore si fonde in "moltiplica", come un evidenziatore vero: colora il bianco e lascia
+     * nero il nero, quindi il testo del PDF, delle foto e delle caselle di testo resta nitido sopra.
+     */
     fun fillStroke(canvas: Canvas, ns: NoteStroke, path: Path, paint: Paint) {
         val shape = ns.stroke.shape
         val color = ns.stroke.brush.colorIntArgb
         val alpha = ((color ushr 24) * Brushes.opacityMultiplier(ns.tool)).toInt().coerceIn(0, 255)
         paint.color = (color and 0x00FFFFFF) or (alpha shl 24)
+        paint.blendMode = if (ns.tool == ToolKind.HIGHLIGHTER) BlendMode.MULTIPLY else null
         for (group in 0 until shape.getRenderGroupCount()) {
             shape.populateOutlines(group, path)
             if (!path.isEmpty) canvas.drawPath(path, paint)

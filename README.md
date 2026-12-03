@@ -11,7 +11,7 @@ Inchiostro a bassa latenza, PDF **vettoriali** nitidi a qualsiasi zoom, tutto of
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![androidx.ink](https://img.shields.io/badge/androidx.ink-1.1-1E63D6)
-![Versione](https://img.shields.io/badge/versione-1.4.2-D97757)
+![Versione](https://img.shields.io/badge/versione-1.4.3-D97757)
 ![Permessi](https://img.shields.io/badge/permessi-nessuno-2E7D32)
 
 </div>
@@ -62,7 +62,7 @@ qualsiasi tablet Android 14+ con un pennino.
 
 ### ✍️ Scrittura
 - Inchiostro **[androidx.ink](https://developer.android.com/jetpack/androidx/releases/ink)** a bassa latenza, con previsione del movimento.
-- Cinque penne: stilografica, penna a sfera, matita, calligrafica e pennarello, più l'evidenziatore.
+- Cinque penne: stilografica, penna a sfera, matita, calligrafica e pennarello, più l'evidenziatore, che sta sotto la scrittura e colora il foglio "in moltiplica" come un evidenziatore vero: il testo nero di PDF e foto resta nero, anche nel PDF esportato.
 - Spessore da 1 a 100, con scala esponenziale: il livello 1 resta sottile anche a zoom altissimi. A scelta, lo spessore può seguire lo zoom.
 - Sensibilità alla pressione su 3 livelli e stabilizzazione del tratto su 4 livelli, memorizzate in ogni tratto.
 - Zoom fino al **1000%**: le curve si infittiscono (Catmull-Rom) e restano lisce.
@@ -72,7 +72,7 @@ qualsiasi tablet Android 14+ con un pennino.
 
 ### 🧰 Strumenti
 - Gomma che cancella il tratto intero oppure solo la parte toccata.
-- **Lazo**: sposta, ridimensiona, ricolora, duplica, elimina, copia e incolla, anche fra quaderni diversi. Funziona anche su foto e immagini.
+- **Lazo**: sposta (anche sulla pagina dopo), ridimensiona, ricolora, duplica, elimina, copia e incolla, anche fra quaderni diversi. Funziona anche su foto e immagini.
 - **Forme automatiche**: tieni premuto alla fine del tratto, oppure attiva la modalità Forme. Ci sono anche la **linea dritta**, che si aggancia a 0°, 45° e 90°, e il blocco dello zoom.
 - Foto dalla galleria e immagini incollate da altre app, salvate in WebP (PNG solo se hanno parti trasparenti).
 - Annulla e ripeti, una sola barra compatta in alto e lo **schermo intero** (senza ora né barra in basso, acceso di serie).
@@ -239,7 +239,7 @@ Ogni versione nuova di `strokes.bin` legge anche quelle vecchie.
 
 ## Stato
 
-Il progetto è giovane (versione **1.4.2**) e va avanti a piccoli passi: un miglioramento per versione, provato in
+Il progetto è giovane (versione **1.4.3**) e va avanti a piccoli passi: un miglioramento per versione, provato in
 emulatore e poi sul tablet. Le prossime idee:
 
 - caselle di testo (servirebbero anche per il testo digitato delle note di Samsung Notes);

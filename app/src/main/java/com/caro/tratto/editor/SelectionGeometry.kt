@@ -32,7 +32,11 @@ internal class SelectionTransform {
     }
 }
 
-/** Ricostruisce il tratto con input trasformati; lo spessore segue la scala. */
+/**
+ * Ricostruisce il tratto con input trasformati; lo spessore segue la scala.
+ * Due input vicinissimi con lo stesso istante (tratti importati) possono finire nello stesso punto
+ * dopo l'arrotondamento: Ink rifiuta il doppione, quindi si salta (prima l'app si chiudeva).
+ */
 internal fun transformStroke(ns: NoteStroke, t: SelectionTransform): NoteStroke {
     val inputs = ns.stroke.inputs
     val out = MutableStrokeInputBatch()
@@ -40,11 +44,15 @@ internal fun transformStroke(ns: NoteStroke, t: SelectionTransform): NoteStroke 
     val si = StrokeInput()
     for (i in 0 until inputs.size) {
         inputs.populate(i, si)
-        out.add(
-            si.toolType, t.mapX(si.x), t.mapY(si.y), si.elapsedTimeMillis,
-            si.strokeUnitLengthCm, si.pressure, si.tiltRadians, si.orientationRadians,
-        )
+        try {
+            out.add(
+                si.toolType, t.mapX(si.x), t.mapY(si.y), si.elapsedTimeMillis,
+                si.strokeUnitLengthCm, si.pressure, si.tiltRadians, si.orientationRadians,
+            )
+        } catch (_: IllegalArgumentException) {
+        }
     }
+    if (out.size == 0) return ns
     val brush = if (t.k != 1f) ns.stroke.brush.copy(size = (ns.stroke.brush.size * t.k).coerceAtLeast(0.05f)) else ns.stroke.brush
     return NoteStroke(ns.tool, Stroke(brush, out), ns.variant)
 }

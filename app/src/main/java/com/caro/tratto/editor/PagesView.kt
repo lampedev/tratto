@@ -104,7 +104,8 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private fun drawStroke(c: Canvas, ns: NoteStroke, m: Matrix) {
-        if (!pathRendering) {
+        // l'evidenziatore sempre come path: solo così si può fondere col foglio in "moltiplica"
+        if (!pathRendering && ns.tool != ToolKind.HIGHLIGHTER) {
             renderer.draw(c, ns.stroke, m)
             return
         }
@@ -288,7 +289,10 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
             canvas.drawRenderNode(pn.node)
             canvas.restore()
             drawLinks(canvas, d, i, left, top, s)
-            if (i == selPage && (selList.isNotEmpty() || selImages.isNotEmpty())) drawSelection(canvas, left, top, s)
+        }
+        // la selezione sopra tutte le pagine: trascinata sulla pagina dopo resta visibile
+        if (selPage in d.pages.indices && (selList.isNotEmpty() || selImages.isNotEmpty())) {
+            drawSelection(canvas, vp.offsetX, vp.offsetY + vp.pageTop(selPage) * s, s)
         }
         if (pdfPages != null && !zooming && viewKey() != detailKey) {
             // a viewport ferma per un attimo (fine pan/zoom) si chiedono i ritagli nitidi
