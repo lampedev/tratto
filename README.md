@@ -11,7 +11,7 @@ Inchiostro a bassa latenza, PDF **vettoriali** nitidi a qualsiasi zoom, tutto of
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![androidx.ink](https://img.shields.io/badge/androidx.ink-1.1-1E63D6)
-![Versione](https://img.shields.io/badge/versione-1.5-D97757)
+![Versione](https://img.shields.io/badge/versione-1.5.1-D97757)
 ![Permessi](https://img.shields.io/badge/permessi-nessuno-2E7D32)
 
 </div>
@@ -66,6 +66,11 @@ qualsiasi tablet Android 14+ con un pennino.
 - Spessore da 1 a 100, con scala esponenziale: il livello 1 resta sottile anche a zoom altissimi. A scelta, lo spessore può seguire lo zoom.
 - Sensibilità alla pressione su 3 livelli e stabilizzazione del tratto su 4 livelli, memorizzate in ogni tratto.
 - Zoom fino al **1000%**: le curve si infittiscono (Catmull-Rom) e restano lisce.
+- **Pagine piene fluide**: i tratti di una pagina sono divisi in gruppi da 120, ognuno con la sua RenderNode. Un
+  tratto nuovo o una cancellatura ridisegnano un solo gruppo, non migliaia di tratti. Sullo schermo si disegnano
+  solo i gruppi visibili, già pronti come immagine sulla scheda grafica (l'evidenziatore resta diretto, per la
+  moltiplica). Su una pagina di 3.000 tratti, nell'emulatore, ogni tratto finito costava 45–133 ms di blocco
+  dell'interfaccia: ora 1–6 ms.
 - Il palmo appoggiato viene ignorato. Toccando con due dita si annulla. Si può abilitare la scrittura col dito.
 - Il tasto laterale della S Pen è disattivato apposta, così non attiva gomme per sbaglio. Un cerchietto in hover mostra dove e quanto grande si scriverà.
 - Colori e spessori rapidi nella barra (0–12 colori e 0–6 spessori, modificabili), tavolozza completa, selettore HSV e penne preferite in una barra laterale.
@@ -206,7 +211,7 @@ app/src/main/java/com/caro/tratto/
 ├── Windows.kt               finestre in più (schermo diviso): quale quaderno è aperto dove
 ├── ink/                     pennelli (famiglie androidx.ink, pressione, stabilizzazione)
 ├── model/                   quaderno, pagine, tratti, collegamenti; motivi della carta
-├── editor/                  EditorView: input della penna, zoom e scorrimento, una RenderNode per pagina,
+├── editor/                  EditorView: input della penna, zoom e scorrimento, RenderNode per gruppi di tratti,
 │                            lazo, gomma, forme, annulla/ripeti, cerchietto in hover
 ├── data/                    archivio su file (quaderni, cartelle, tag, recenti), formato strokes.bin,
 │                            pagine e indice dei PDF, lettura delle note di Samsung Notes (.sdocx)
@@ -243,7 +248,7 @@ Ogni versione nuova di `strokes.bin` legge anche quelle vecchie.
 
 ## Stato
 
-Il progetto è giovane (versione **1.5**) e va avanti a piccoli passi: un miglioramento per versione, provato in
+Il progetto è giovane (versione **1.5.1**) e va avanti a piccoli passi: un miglioramento per versione, provato in
 emulatore e poi sul tablet. Le prossime idee:
 
 - caselle di testo (servirebbero anche per il testo digitato delle note di Samsung Notes);

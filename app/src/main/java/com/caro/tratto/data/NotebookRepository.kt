@@ -360,7 +360,11 @@ class NotebookRepository(context: Context) {
         return Loaded(doc, notes.joinToString(" · ").ifEmpty { null })
     }
 
-    fun save(doc: NotebookDocument) {
+    /**
+     * Salva tratti e meta.json; con [cover] anche la copertina, ma solo se la prima pagina è cambiata
+     * dall'ultima volta (scrivendo sulle altre pagine non serve rifarla).
+     */
+    fun save(doc: NotebookDocument, cover: Boolean = true) {
         val id = doc.meta.id
         synchronized(lockFor(id)) {
             val dir = dirOf(id)
@@ -382,9 +386,37 @@ class NotebookRepository(context: Context) {
             )
             writeMeta(dir, meta)
             doc.meta = meta
-            writeThumbnail(dir, doc)
+            if (cover) writeCoverIfChanged(dir, doc)
             android.util.Log.i("Tratto", "salvato: tratti ${t1 - t0} ms, copertina ${android.os.SystemClock.uptimeMillis() - t1} ms")
         }
+    }
+
+    /** Solo la copertina, se è rimasta indietro rispetto alla prima pagina (vedi [save]). */
+    fun saveCover(doc: NotebookDocument) = synchronized(lockFor(doc.meta.id)) {
+        val dir = dirOf(doc.meta.id)
+        if (dir.exists()) writeCoverIfChanged(dir, doc)
+    }
+
+    private fun writeCoverIfChanged(dir: File, doc: NotebookDocument) {
+        val sig = coverSignature(doc)
+        if (coverSigs[doc.meta.id] == sig && File(dir, THUMB).exists()) return
+        writeThumbnail(dir, doc)
+        coverSigs[doc.meta.id] = sig
+    }
+
+    /** Impronta della prima pagina: i tratti e le foto sono immutabili, basta chi sono (e la carta). */
+    private fun coverSignature(doc: NotebookDocument): Long {
+        val p = doc.pages.firstOrNull() ?: return 0L
+        var h = 1125899906842597L
+        fun mix(x: Int) { h = 31 * h + x }
+        mix(doc.meta.format.hashCode())
+        mix(doc.meta.style.hashCode())
+        mix(p.pdfPage)
+        mix(p.strokes.size)
+        for (ns in p.strokes) mix(System.identityHashCode(ns))
+        mix(p.images.size)
+        for (img in p.images) mix(System.identityHashCode(img))
+        return h
     }
 
     /** File di un'immagine del quaderno. */
@@ -686,6 +718,8 @@ class NotebookRepository(context: Context) {
         private val samsungLock = Any()
         private val foldersLock = Any()
         private val tagsLock = Any()
+        /** impronta della prima pagina all'ultima copertina scritta, per quaderno */
+        private val coverSigs = ConcurrentHashMap<String, Long>()
 
         private const val META = "meta.json"
         private const val PLAN_MAX_BYTES = 4 shl 20

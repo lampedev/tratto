@@ -153,6 +153,14 @@ class NoteStroke(val tool: ToolKind, val stroke: Stroke, val variant: Int = 0) {
     /** Input già codificati per strokes.bin: il tratto è immutabile, si codifica una volta sola. */
     @Volatile
     var encoded: ByteArray? = null
+
+    /**
+     * Gruppo di disegno in cui la pagina sullo schermo ha messo il tratto (PagesView, solo main
+     * thread). È solo un suggerimento: se non torna più (tratto spostato, pagina ridisegnata da
+     * capo) il tratto viene rimesso in un gruppo valido.
+     */
+    @JvmField
+    var renderGroup: Int = -1
 }
 
 /**

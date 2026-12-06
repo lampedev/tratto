@@ -17,6 +17,7 @@ import com.caro.tratto.model.ToolKind
 import android.graphics.RectF
 import com.caro.tratto.data.PdfPages
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -26,7 +27,8 @@ import kotlin.math.roundToInt
  * - pan/fling: si cambia solo la traslazione, nessuna ri-registrazione → fluido;
  * - pinch: si riusa la registrazione scalata, poi a gesto finito si ri-registra
  *   alla nuova scala (vettoriale nitido, antialiasing corretto del renderer mesh di Ink);
- * - nuovo tratto / gomma: si ri-registra solo la pagina toccata.
+ * - nuovo tratto / gomma: si ri-registra solo il gruppo di tratti toccato ([Chunk]): su una pagina
+ *   piena (migliaia di tratti) ri-registrarla tutta a ogni tratto costava decine di ms e si sentiva.
  */
 internal class PagesView(context: Context, private val vp: Viewport) : View(context) {
 
@@ -37,8 +39,11 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
     var pathRendering = false
         set(value) {
             field = value
+            renderGen++
             invalidateAllPages()
         }
+    /** Cresce quando cambia il modo di disegnare i tratti: tutti i gruppi vanno ri-registrati. */
+    private var renderGen = 0
     // collegamenti: cornice sottile con un velo grigio (si vedono senza coprire la scrittura) e un
     // bollino col colore della materia a cui portano
     private val dp = context.resources.displayMetrics.density
@@ -162,11 +167,37 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
         var recordedScale = 0f
         var dirty = true
         var bgDirty = true
+        // inchiostro a gruppi: evidenziatore (sotto) e il resto, ognuno nell'ordine della pagina
+        val hi = ArrayList<Chunk>()
+        val ink = ArrayList<Chunk>()
 
         fun discard() {
             bg.discardDisplayList()
             node.discardDisplayList()
+            hi.forEach { it.node.discardDisplayList() }
+            ink.forEach { it.node.discardDisplayList() }
+            hi.clear()
+            ink.clear()
         }
+    }
+
+    /**
+     * Gruppo di tratti consecutivi registrato in un suo RenderNode. Un tratto nuovo va nel gruppo
+     * in fondo (si apre un gruppo nuovo quando è pieno), uno cancellato tocca solo il suo gruppo:
+     * si ri-registrano solo i gruppi la cui lista di tratti è cambiata.
+     */
+    private class Chunk {
+        val node = RenderNode("ink")
+        var strokes: List<NoteStroke> = emptyList()
+        var scale = 0f
+        var w = 0
+        var h = 0
+        var gen = -1
+        // riquadro del gruppo nella pagina (pixel alla scala registrata), per saltarlo fuori schermo
+        var left = 0
+        var top = 0
+        var right = 0
+        var bottom = 0
     }
 
     fun invalidatePage(index: Int) {
@@ -286,7 +317,16 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
             canvas.restore()
             if (details.isNotEmpty()) drawDetails(canvas, i, s)
             if (k != 1f) canvas.scale(k, k)
-            canvas.drawRenderNode(pn.node)
+            canvas.drawRenderNode(pn.node)   // foto
+            // gruppi di tratti: solo quelli sullo schermo (con un margine). Quelli non disegnati
+            // liberano la loro immagine sulla scheda grafica: la memoria resta quella dello schermo.
+            val margin = height * 0.25f
+            val visL = (-margin - left) / k
+            val visR = (width + margin - left) / k
+            val visT = (-margin - top) / k
+            val visB = (height + margin - top) / k
+            for (ch in pn.hi) if (ch.strokes.isNotEmpty() && ch.node.hasDisplayList() && ch.right > visL && ch.left < visR && ch.bottom > visT && ch.top < visB) canvas.drawRenderNode(ch.node)
+            for (ch in pn.ink) if (ch.strokes.isNotEmpty() && ch.node.hasDisplayList() && ch.right > visL && ch.left < visR && ch.bottom > visT && ch.top < visB) canvas.drawRenderNode(ch.node)
             canvas.restore()
             drawLinks(canvas, d, i, left, top, s)
         }
@@ -338,31 +378,157 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
     }
 
     private fun record(d: NotebookDocument, index: Int, pn: PageNode, s: Float) {
-        recordBackground(d, index, pn, s)
+        val t0 = android.os.SystemClock.elapsedRealtimeNanos()
+        // il fondo non dipende dai tratti: si rifà solo se è cambiato lui o la scala
+        if (pn.bgDirty || pn.recordedScale != s || !pn.bg.hasDisplayList()) recordBackground(d, index, pn, s)
+        val w = ceil(vp.pageW * s).toInt()
+        val h = ceil(vp.pageH * s).toInt()
+        // Evidenziatore sotto, poi il resto (stesso ordine di PDF e PNG); la selezione è disegnata a parte.
+        val strokes = d.pages[index].strokes
+        val skip = if (index == selPage) selSet else emptySet()
+        val his = ArrayList<NoteStroke>()
+        val inks = ArrayList<NoteStroke>(strokes.size)
+        for (ns in strokes) if (ns !in skip) (if (ns.tool == ToolKind.HIGHLIGHTER) his else inks).add(ns)
+        var redone = 0
+        val gh = groupStrokes(his, pn.hi)
+        val gi = groupStrokes(inks, pn.ink)
+        redone += updateChunks(pn.hi, gh, s, w, h, layered = false)
+        redone += updateChunks(pn.ink, gi, s, w, h, layered = true)
         val node = pn.node
-        node.setPosition(0, 0, ceil(vp.pageW * s).toInt(), ceil(vp.pageH * s).toInt())
+        node.setPosition(0, 0, w, h)
         node.clipToBounds = true
         val c = node.beginRecording()
         try {
-            // Il canvas va portato in coordinate pagina: CanvasStrokeRenderer NON applica
-            // strokeToScreenTransform al canvas, la usa solo per l'antialiasing.
-            c.save()
-            c.scale(s, s)
             imageProvider?.let { provider ->
+                c.save()
+                c.scale(s, s)
                 val imgs = d.pages[index].images
                 PageRenderer.drawImages(c, if (index == selPage) imgs.filter { it !in selImageSet } else imgs) { provider(it.file) }
+                c.restore()
             }
-            strokeMatrix.setScale(s, s)
-            val strokes = d.pages[index].strokes
-            // Evidenziatore sotto, poi il resto (stesso ordine di PDF e PNG).
-            val skip = if (index == selPage) selSet else emptySet()
-            for (ns in strokes) if (ns.tool == ToolKind.HIGHLIGHTER && ns !in skip) drawStroke(c, ns, strokeMatrix)
-            for (ns in strokes) if (ns.tool != ToolKind.HIGHLIGHTER && ns !in skip) drawStroke(c, ns, strokeMatrix)
-            c.restore()
         } finally {
             node.endRecording()
         }
         pn.recordedScale = s
         pn.dirty = false
+        val ms = (android.os.SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000
+        if (ms >= 16) android.util.Log.i("Tratto", "pagina ${index + 1} ridisegnata: ${strokes.size} tratti, $redone gruppi rifatti, $ms ms")
+    }
+
+    /**
+     * Divide [list] (tratti nell'ordine della pagina) nei gruppi di [chunks]: ogni tratto resta nel
+     * suo gruppo ([NoteStroke.renderGroup]), quelli nuovi vanno nel gruppo del tratto prima (in fondo:
+     * in un gruppo nuovo quando l'ultimo è pieno). I numeri dei gruppi non scendono mai lungo la
+     * pagina, quindi l'ordine di disegno resta quello della pagina.
+     */
+    private fun groupStrokes(list: List<NoteStroke>, chunks: ArrayList<Chunk>): List<List<NoteStroke>> {
+        val members = ArrayList<ArrayList<NoteStroke>>(chunks.size + 1)
+        repeat(chunks.size) { members.add(ArrayList(CHUNK)) }
+        var cur = 0
+        for (ns in list) {
+            val known = ns.renderGroup
+            val g = if (known >= cur && known < chunks.size) {
+                known
+            } else {
+                // nuovo, spostato o di un'altra pagina: nel gruppo corrente, o in uno nuovo se ancora
+                // non ce ne sono o se quello corrente è l'ultimo ed è pieno
+                if (cur >= chunks.size || (cur == chunks.size - 1 && members[cur].size >= CHUNK)) {
+                    chunks.add(Chunk())
+                    members.add(ArrayList(CHUNK))
+                    chunks.size - 1
+                } else {
+                    cur
+                }
+            }
+            ns.renderGroup = g
+            members[g].add(ns)
+            cur = g
+        }
+        return members
+    }
+
+    /**
+     * Ri-registra i gruppi cambiati (tratti, scala, misura, modo di disegno); ritorna quanti.
+     *
+     * Ogni gruppo è grande quanto i suoi tratti. Con [layered] (inchiostro) diventa un'immagine già
+     * pronta sulla scheda grafica, rifatta solo quando il gruppo cambia: scorrere o passare con la
+     * penna sopra una pagina piena costa come su una pagina vuota, invece di ridisegnare migliaia di
+     * tratti a ogni fotogramma. L'evidenziatore no: deve fondersi in "moltiplica" col foglio sotto.
+     */
+    private fun updateChunks(chunks: List<Chunk>, members: List<List<NoteStroke>>, s: Float, w: Int, h: Int, layered: Boolean): Int {
+        var redone = 0
+        for (k in chunks.indices) {
+            val ch = chunks[k]
+            val m = members[k]
+            if (ch.scale == s && ch.w == w && ch.h == h && ch.gen == renderGen && sameStrokes(ch.strokes, m)) continue
+            ch.strokes = m
+            ch.scale = s
+            ch.w = w
+            ch.h = h
+            ch.gen = renderGen
+            redone++
+            if (m.isEmpty()) {
+                ch.node.discardDisplayList()
+                continue
+            }
+            // riquadro dei tratti in pixel (più un margine per l'antialiasing), dentro il foglio
+            var minX = Float.MAX_VALUE
+            var minY = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            for (ns in m) {
+                val b = ns.stroke.shape.computeBoundingBox() ?: continue
+                if (b.xMin < minX) minX = b.xMin
+                if (b.yMin < minY) minY = b.yMin
+                if (b.xMax > maxX) maxX = b.xMax
+                if (b.yMax > maxY) maxY = b.yMax
+            }
+            if (minX > maxX) {
+                ch.node.discardDisplayList()
+                continue
+            }
+            val left = (floor(minX * s).toInt() - BOUNDS_PAD).coerceIn(0, w)
+            val top = (floor(minY * s).toInt() - BOUNDS_PAD).coerceIn(0, h)
+            val right = (ceil(maxX * s).toInt() + BOUNDS_PAD).coerceIn(left + 1, maxOf(w, left + 1))
+            val bottom = (ceil(maxY * s).toInt() + BOUNDS_PAD).coerceIn(top + 1, maxOf(h, top + 1))
+            ch.node.setPosition(left, top, right, bottom)
+            ch.node.clipToBounds = true
+            ch.left = left
+            ch.top = top
+            ch.right = right
+            ch.bottom = bottom
+            val bw = right - left
+            val bh = bottom - top
+            // immagine solo se di misura ragionevole: con lo zoom forte si disegna diretto come prima
+            ch.node.setUseCompositingLayer(layered && bw <= LAYER_MAX_SIDE && bh <= LAYER_MAX_SIDE && bw.toLong() * bh <= LAYER_MAX_PIXELS, null)
+            val c = ch.node.beginRecording()
+            try {
+                // Il canvas va portato in coordinate pagina: CanvasStrokeRenderer NON applica
+                // strokeToScreenTransform al canvas, la usa solo per l'antialiasing.
+                c.translate(-left.toFloat(), -top.toFloat())
+                c.scale(s, s)
+                strokeMatrix.setScale(s, s)
+                for (ns in m) drawStroke(c, ns, strokeMatrix)
+            } finally {
+                ch.node.endRecording()
+            }
+        }
+        return redone
+    }
+
+    private fun sameStrokes(a: List<NoteStroke>, b: List<NoteStroke>): Boolean {
+        if (a.size != b.size) return false
+        for (i in a.indices) if (a[i] !== b[i]) return false
+        return true
+    }
+
+    private companion object {
+        /** Tratti per gruppo: un tratto nuovo ri-registra al più questi (~1 ms), non la pagina intera. */
+        const val CHUNK = 120
+        /** Margine (px) attorno ai tratti di un gruppo: l'antialiasing esce un po' dal contorno. */
+        const val BOUNDS_PAD = 3
+        /** Oltre questa misura un gruppo si disegna diretto (zoom forte): niente immagini enormi. */
+        const val LAYER_MAX_SIDE = 4096
+        const val LAYER_MAX_PIXELS = 6L * 1024 * 1024
     }
 }

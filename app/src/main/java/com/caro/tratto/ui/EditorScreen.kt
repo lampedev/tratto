@@ -214,14 +214,29 @@ fun EditorScreen(
     var dirtySince by remember { mutableLongStateOf(0L) }
     var saveJob by remember { mutableStateOf<Job?>(null) }
 
-    fun saveNow() {
+    // copertina (la prima pagina in piccolo): su una pagina piena rifarla costa anche un secondo, quindi
+    // mentre si scrive si rifà al più ogni 20 s; uscendo dal quaderno sempre, se è rimasta indietro
+    var coverStale by remember { mutableStateOf(false) }
+    var lastCover by remember { mutableLongStateOf(0L) }
+
+    /** [leaving] = si esce dal quaderno o dall'app: anche la copertina va messa in pari. */
+    fun saveNow(leaving: Boolean = false) {
         val d = doc ?: return
-        if (!dirty) return
+        val wasDirty = dirty
+        if (!wasDirty && !(leaving && coverStale)) return
         dirty = false
         saveJob?.cancel()
+        val now = SystemClock.uptimeMillis()
+        val cover = leaving || now - lastCover > 20_000
+        if (cover) {
+            lastCover = now
+            coverStale = false
+        } else {
+            coverStale = true
+        }
         val snap = d.snapshot()   // copia sul main thread: l'editor continua a scrivere sull'originale
         AppIo.scope.launch {
-            runCatching { repository.save(snap) }.onFailure { dirty = true }
+            runCatching { if (wasDirty) repository.save(snap, cover) else repository.saveCover(snap) }.onFailure { if (wasDirty) dirty = true }
         }
     }
 
@@ -311,9 +326,9 @@ fun EditorScreen(
         AppIo.scope.launch { recent.record(notebookId, p) }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { saveNow() }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { saveNow() }
-    DisposableEffect(Unit) { onDispose { saveNow() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { saveNow(leaving = true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { saveNow(leaving = true) }
+    DisposableEffect(Unit) { onDispose { saveNow(leaving = true) } }
 
     fun selectTool(kind: ToolKind) {
         activeTool = kind
@@ -418,7 +433,7 @@ fun EditorScreen(
             localBack.add(page to v.viewState())
             if (link.hasPoint) v.scrollToPoint(i, link.pointX, link.pointY) else v.scrollToPage(i)
         } else {
-            saveNow()
+            saveNow(leaving = true)
             onOpenLink(page, link.notebookId, link.pageId, link.pageIndex.coerceAtLeast(0), if (link.hasPoint) PointF(link.pointX, link.pointY) else null)
         }
     }
@@ -488,7 +503,7 @@ fun EditorScreen(
                     zoomPercent = zoomPct,
                 ),
                 actions = ToolbarActions(
-                    onBack = { saveNow(); onBack() },
+                    onBack = { saveNow(leaving = true); onBack() },
                     onUndo = { editor?.undo() },
                     onRedo = { editor?.redo() },
                     onSelectTool = ::selectTool,
