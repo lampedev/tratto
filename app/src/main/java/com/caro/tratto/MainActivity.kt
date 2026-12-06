@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -14,13 +15,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.caro.tratto.data.NotebookRepository
 import com.caro.tratto.ui.EditorScreen
 import com.caro.tratto.ui.GraphScreen
 import com.caro.tratto.ui.LibraryScreen
 import com.caro.tratto.ui.TrattoTheme
 
-class MainActivity : ComponentActivity() {
+/**
+ * La finestra di Tratto: libreria, grafo ed editor. Quella principale (icona, "Apri con", "Condividi")
+ * è una sola; le finestre in più ([WindowActivity], vedi [Windows]) sono la stessa schermata in un
+ * task a parte, da affiancare nello schermo diviso.
+ */
+open class MainActivity : ComponentActivity() {
 
     /** File arrivati da un'altra app ("Apri con" / "Condividi"): PDF o note di Samsung Notes, li importa la libreria. */
     private var incoming by mutableStateOf<List<Uri>>(emptyList())
@@ -30,6 +37,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestMaxRefreshRate()
         if (savedInstanceState == null) incoming = filesFrom(intent)
+        Windows.created()
+        val secondary = this is WindowActivity
+        // finestra in più aperta su un quaderno preciso
+        val startId = if (savedInstanceState == null) intent?.getStringExtra(EXTRA_NOTEBOOK) else null
         val repository = NotebookRepository(applicationContext)
         setContent {
             TrattoTheme {
@@ -49,6 +60,11 @@ class MainActivity : ComponentActivity() {
                 var openPointY by rememberSaveable { mutableStateOf(Float.NaN) }
                 var linkBack by rememberSaveable { mutableStateOf("") }
                 fun open(id: String, page: Int, pageId: String? = null, x: Float = Float.NaN, y: Float = Float.NaN) {
+                    // lo stesso quaderno in due finestre: i salvataggi dell'una cancellerebbero quelli dell'altra
+                    if (Windows.isOpenElsewhere(id, taskId)) {
+                        android.widget.Toast.makeText(this@MainActivity, "Questo quaderno è già aperto in un'altra finestra", android.widget.Toast.LENGTH_LONG).show()
+                        return
+                    }
                     openPage = page
                     openPageId = pageId
                     openPointX = x
@@ -59,6 +75,17 @@ class MainActivity : ComponentActivity() {
                     openId = null
                     linkBack = ""
                     libraryVersion++
+                }
+                LaunchedEffect(Unit) { startId?.let { open(it, 0) } }
+                // più finestre: tornando su questa si rilegge la libreria se un'altra ha cambiato qualcosa
+                val focused = LocalWindowInfo.current.isWindowFocused
+                var seenChanges by remember { mutableStateOf(NotebookRepository.changes.get()) }
+                LaunchedEffect(focused) {
+                    val now = NotebookRepository.changes.get()
+                    if (focused && now != seenChanges) {
+                        seenChanges = now
+                        if (Windows.count > 1) libraryVersion++
+                    }
                 }
                 // un file in arrivo chiude l'editor (che salva uscendo) e passa dalla libreria
                 LaunchedEffect(incoming) {
@@ -73,6 +100,8 @@ class MainActivity : ComponentActivity() {
                     BackHandler { graphView = false }
                     GraphScreen(repository = repository, onBack = { graphView = false }, onOpen = { open(it, 0) })
                 } else if (id == null) {
+                    // indietro dalla libreria di una finestra in più la chiude (non resta fra le recenti)
+                    if (secondary) BackHandler { finishAndRemoveTask() }
                     LibraryScreen(
                         repository = repository,
                         refreshKey = libraryVersion,
@@ -97,6 +126,10 @@ class MainActivity : ComponentActivity() {
                     val back = linkBack.lines().lastOrNull { it.isNotEmpty() }
                     // un quaderno diverso = un editor nuovo (lo stato non passa da un quaderno all'altro)
                     key(id) {
+                        DisposableEffect(id) {
+                            Windows.claim(id, taskId)
+                            onDispose { Windows.release(id, taskId) }
+                        }
                         EditorScreen(
                             repository = repository,
                             notebookId = id,
@@ -126,6 +159,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        Windows.destroyed()
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         filesFrom(intent).takeIf { it.isNotEmpty() }?.let { incoming = it }
@@ -141,6 +179,11 @@ class MainActivity : ComponentActivity() {
         // qualche app mette i file solo nella ClipData
         val clip = intent.clipData
         return listed.ifEmpty { if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } }.distinct()
+    }
+
+    companion object {
+        /** Id del quaderno da aprire subito in una finestra in più. */
+        const val EXTRA_NOTEBOOK = "com.caro.tratto.NOTEBOOK"
     }
 
     /** Il tratto segue la penna a ogni refresh: chiediamo il modo display più veloce (90 Hz sul Tab S9 FE). */

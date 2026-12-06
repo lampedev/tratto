@@ -385,6 +385,16 @@ fun LibraryScreen(
                         startExport(toExport)
                         clearSelection()
                     },
+                    onNewWindow = {
+                        picked.notebooks.singleOrNull()?.let { nb ->
+                            clearSelection()
+                            if (com.caro.tratto.Windows.isOpenElsewhere(nb.id, context)) {
+                                android.widget.Toast.makeText(context, "Questo quaderno è già aperto in un'altra finestra", android.widget.Toast.LENGTH_LONG).show()
+                            } else {
+                                com.caro.tratto.Windows.openNew(context, nb.id)
+                            }
+                        }
+                    },
                 )
             }
         },
@@ -434,7 +444,10 @@ fun LibraryScreen(
                 }
             } else if (searching) {
                 SearchRow(q, onQuery = { onSearch(it) }, onClose = { onSearch(null) })
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
+            } else androidx.compose.foundation.layout.BoxWithConstraints {
+            // a metà schermo (due finestre affiancate) Preferiti e Tag restano solo icone: il titolo ci sta
+            val compact = maxWidth < 760.dp
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (recentView) {
                         Breadcrumb(emptyList(), onGo = { onRecentView(false); onFolderChange(null) }, tail = "Recenti")
@@ -449,7 +462,7 @@ fun LibraryScreen(
                 FilterChip(
                     selected = favoritesView,
                     onClick = { onTagView(null); onRecentView(false); onFavoritesView(!favoritesView) },
-                    label = { Text("Preferiti" + (all?.count { it.favorite }?.takeIf { it > 0 }?.let { " · $it" } ?: "")) },
+                    label = { if (!compact) Text("Preferiti" + (all?.count { it.favorite }?.takeIf { it > 0 }?.let { " · $it" } ?: "")) },
                     leadingIcon = {
                         Icon(
                             if (favoritesView) TrattoIcons.StarFilled else TrattoIcons.Star,
@@ -464,7 +477,7 @@ fun LibraryScreen(
                     FilterChip(
                         selected = tagShown != null,
                         onClick = { tagMenu = true },
-                        label = { Text(tagShown?.name ?: "Tag", maxLines = 1) },
+                        label = { if (!compact || tagShown != null) Text(tagShown?.name ?: "Tag", maxLines = 1) },
                         leadingIcon = {
                             if (tagShown != null) TagDot(tagShown.color) else Icon(TrattoIcons.Tag, null, modifier = Modifier.size(18.dp))
                         },
@@ -514,6 +527,7 @@ fun LibraryScreen(
                 IconButton(onClick = { showSettings = true }, modifier = Modifier.padding(top = 12.dp, end = 12.dp)) {
                     Icon(TrattoIcons.Settings, contentDescription = "Impostazioni generali")
                 }
+            }
             }
             when {
                 all == null -> Unit
@@ -901,6 +915,8 @@ fun LibraryScreen(
     toDelete?.let { p ->
         val n = p.notebooks.size
         val f = p.folders.size
+        // un quaderno aperto in un'altra finestra non si elimina: lo riscriverebbe al primo salvataggio
+        val busy = remember(p) { p.notebooks.filter { com.caro.tratto.Windows.isOpenElsewhere(it.id, context) } }
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = {
@@ -917,9 +933,16 @@ fun LibraryScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (n > 0) {
+                    if (busy.isNotEmpty()) {
                         Text(
-                            if (n == 1) "Il quaderno e tutte le sue pagine verranno eliminati definitivamente."
+                            if (busy.size == 1) "“${busy[0].title}” è aperto in un'altra finestra e resta dov'è: chiudilo lì per eliminarlo."
+                            else "${busy.size} quaderni sono aperti in un'altra finestra e restano dove sono: chiudili lì per eliminarli.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (n > busy.size) {
+                        Text(
+                            if (n - busy.size == 1) "Il quaderno e tutte le sue pagine verranno eliminati definitivamente."
                             else "I quaderni e tutte le loro pagine verranno eliminati definitivamente.",
                         )
                     }
@@ -932,7 +955,7 @@ fun LibraryScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = n > busy.size || f > 0, onClick = {
                     toDelete = null
                     clearSelection()
                     val depth = p.folders.associate { f0 ->
@@ -940,13 +963,14 @@ fun LibraryScreen(
                     }
                     scope.launch {
                         withContext(AppIo.serial) {
-                            p.notebooks.forEach { repository.delete(it.id) }
+                            // ricontrollato adesso: la finestra di là può averlo aperto o chiuso nel frattempo
+                            p.notebooks.filter { !com.caro.tratto.Windows.isOpenElsewhere(it.id, context) }.forEach { repository.delete(it.id) }
                             // prima le sottocartelle: il contenuto risale una cartella alla volta
                             p.folders.sortedByDescending { depth[it.id] }.forEach { repository.deleteFolder(it.id) }
                         }
                         reload++
                     }
-                }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
+                }) { Text("Elimina", color = if (n > busy.size || f > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Annulla") } },
         )

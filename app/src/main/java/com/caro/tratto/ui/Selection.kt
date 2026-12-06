@@ -6,7 +6,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -112,12 +116,16 @@ internal fun SelectionBar(
     /** Ci sono quaderni da esportare: scelti o dentro le cartelle scelte. */
     canExport: Boolean = false,
     onExport: () -> Unit = {},
+    /** Apre il quaderno scelto (uno solo) in un'altra finestra, accanto. */
+    onNewWindow: () -> Unit = {},
 ) {
     val nb = picked.notebooks
     val allFav = nb.isNotEmpty() && nb.all { it.favorite }
+    // in mezzo schermo (finestre affiancate) le azioni possono non starci: allora la barra scorre
     Surface(shadowElevation = 10.dp, color = MaterialTheme.colorScheme.surface) {
+        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp),
+            Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             BarAction(
@@ -132,6 +140,7 @@ internal fun SelectionBar(
             BarAction(TrattoIcons.Palette, "Colore", enabled = picked.folders.isNotEmpty(), onClick = onColor)
             BarAction(TrattoIcons.MoveTo, "Sposta", enabled = picked.size > 0, onClick = onMove)
             BarAction(TrattoIcons.Share, "Esporta", enabled = canExport, onClick = onExport)
+            BarAction(TrattoIcons.NewWindow, "Apri accanto", enabled = nb.size == 1 && picked.folders.isEmpty(), onClick = onNewWindow)
             BarAction(
                 TrattoIcons.Trash,
                 "Elimina",
@@ -139,6 +148,7 @@ internal fun SelectionBar(
                 tint = MaterialTheme.colorScheme.error,
                 onClick = onDelete,
             )
+        }
         }
     }
 }

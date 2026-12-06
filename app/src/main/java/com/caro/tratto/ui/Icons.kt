@@ -225,6 +225,17 @@ object TrattoIcons {
 
     val Search: ImageVector by lazy { outline("Cerca", "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z", "M20 20l-4-4") }
 
+    /** Nuova finestra: schermo diviso in due, con un + nella metà nuova. */
+    val NewWindow: ImageVector by lazy {
+        outline(
+            "Nuova finestra",
+            "M4 4.5h16a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z",
+            "M12 4.5v15",
+            "M16.5 9.5v5",
+            "M14 12h5",
+        )
+    }
+
     val Close: ImageVector by lazy { outline("Chiudi", "M6 6l12 12", "M18 6L6 18") }
 
     /** Rinomina: matita su una riga. */

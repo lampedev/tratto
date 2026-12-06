@@ -29,7 +29,6 @@ import java.util.concurrent.ConcurrentHashMap
 class NotebookRepository(context: Context) {
 
     private val root = File(context.filesDir, "notebooks").apply { mkdirs() }
-    private val locks = ConcurrentHashMap<String, Any>()
 
     private fun lockFor(id: String) = locks.getOrPut(id) { Any() }
     private fun dirOf(id: String) = File(root, id)
@@ -127,7 +126,6 @@ class NotebookRepository(context: Context) {
 
     // note di Samsung Notes già importate: "creazione|modifica|titolo" → id del quaderno
     private val samsungIndexFile = File(root.parentFile, "samsung_imports.json")
-    private val samsungLock = Any()
 
     private fun readSamsungIndex(): JSONObject =
         runCatching { JSONObject(samsungIndexFile.readText()) }.getOrElse { JSONObject() }
@@ -370,7 +368,14 @@ class NotebookRepository(context: Context) {
             val t0 = android.os.SystemClock.uptimeMillis()
             atomicWrite(File(dir, STROKES), backup = File(dir, STROKES_BACKUP)) { StrokesFile.write(it, doc.pages) }
             val t1 = android.os.SystemClock.uptimeMillis()
+            // titolo, cartella, preferito e tag li cambia la libreria, anche da un'altra finestra
+            // mentre il quaderno è aperto qui: quelli valgono come sono su disco
+            val disk = runCatching { readMeta(dir) }.getOrNull()
             val meta = doc.meta.copy(
+                title = disk?.title ?: doc.meta.title,
+                folderId = if (disk != null) disk.folderId else doc.meta.folderId,
+                favorite = disk?.favorite ?: doc.meta.favorite,
+                tags = disk?.tags ?: doc.meta.tags,
                 updatedAt = System.currentTimeMillis(),
                 pageCount = doc.pages.size,
                 linkTargets = doc.pages.flatMap { it.links }.mapNotNull { it.notebookId }.distinct(),
@@ -478,7 +483,6 @@ class NotebookRepository(context: Context) {
     // ---------------- cartelle (filesDir/folders.json) ----------------
 
     private val foldersFile = File(root.parentFile, "folders.json")
-    private val foldersLock = Any()
 
     fun folders(): List<Folder> = synchronized(foldersLock) { readFolders() }
 
@@ -542,16 +546,17 @@ class NotebookRepository(context: Context) {
             arr.put(o)
         }
         atomicWrite(foldersFile) { it.write(arr.toString(2).toByteArray()) }
+        changes.incrementAndGet()
     }
 
     fun delete(id: String) {
         synchronized(lockFor(id)) { dirOf(id).deleteRecursively() }
+        changes.incrementAndGet()
     }
 
     // ---------------- tag (filesDir/tags.json) ----------------
 
     private val tagsFile = File(root.parentFile, "tags.json")
-    private val tagsLock = Any()
 
     fun tags(): List<Tag> = synchronized(tagsLock) { readTags() }
 
@@ -593,6 +598,7 @@ class NotebookRepository(context: Context) {
         val arr = org.json.JSONArray()
         list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)) }
         atomicWrite(tagsFile) { it.write(arr.toString(2).toByteArray()) }
+        changes.incrementAndGet()
     }
 
     // ---------------- meta.json ----------------
@@ -643,6 +649,7 @@ class NotebookRepository(context: Context) {
             .put("tags", org.json.JSONArray(m.tags))
             .put("linkTargets", org.json.JSONArray(m.linkTargets))
         atomicWrite(File(dir, META)) { it.write(json.toString(2).toByteArray()) }
+        changes.incrementAndGet()
     }
 
     /**
@@ -666,17 +673,30 @@ class NotebookRepository(context: Context) {
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
         enumValues<E>().firstOrNull { it.name == name } ?: default
 
-    private companion object {
-        const val META = "meta.json"
-        const val PLAN_MAX_BYTES = 4 shl 20
-        const val STROKES = "strokes.bin"
-        const val STROKES_BACKUP = "strokes.bak"
-        const val STROKES_BROKEN = "strokes.rotto"
-        const val THUMB = "thumb.png"
-        const val SOURCE_PDF = "source.pdf"
-        const val IMAGES = "images"
-        const val THUMB_WIDTH = 420
+    companion object {
+        /**
+         * Cresce a ogni scrittura (quaderni, cartelle, tag). Con più finestre aperte, quella che
+         * torna in primo piano rilegge la libreria solo se nel frattempo è cambiato qualcosa.
+         */
+        val changes = java.util.concurrent.atomic.AtomicInteger()
+
+        // lock condivisi da tutte le istanze (una per finestra, più quelle di export e sync):
+        // due finestre non devono scrivere insieme lo stesso file
+        private val locks = ConcurrentHashMap<String, Any>()
+        private val samsungLock = Any()
+        private val foldersLock = Any()
+        private val tagsLock = Any()
+
+        private const val META = "meta.json"
+        private const val PLAN_MAX_BYTES = 4 shl 20
+        private const val STROKES = "strokes.bin"
+        private const val STROKES_BACKUP = "strokes.bak"
+        private const val STROKES_BROKEN = "strokes.rotto"
+        private const val THUMB = "thumb.png"
+        private const val SOURCE_PDF = "source.pdf"
+        private const val IMAGES = "images"
+        private const val THUMB_WIDTH = 420
         /** WebP delle foto: ~80 è indistinguibile a schermo e pesa circa un terzo di un JPEG al 92. */
-        const val WEBP_QUALITY = 80
+        private const val WEBP_QUALITY = 80
     }
 }

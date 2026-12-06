@@ -11,7 +11,7 @@ Inchiostro a bassa latenza, PDF **vettoriali** nitidi a qualsiasi zoom, tutto of
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![androidx.ink](https://img.shields.io/badge/androidx.ink-1.1-1E63D6)
-![Versione](https://img.shields.io/badge/versione-1.4.3-D97757)
+![Versione](https://img.shields.io/badge/versione-1.5-D97757)
 ![Permessi](https://img.shields.io/badge/permessi-nessuno-2E7D32)
 
 </div>
@@ -122,6 +122,9 @@ qualsiasi tablet Android 14+ con un pennino.
 - **Recenti**: i quaderni aperti di recente si riaprono sulla pagina dove li avevi lasciati.
 - Ordine per nome ("Lezione 2" viene prima di "Lezione 10"), per data di creazione o per ultima modifica.
 - Selezione multipla con pressione lunga: sposta, rinomina, colora, aggiungi tag, esporta, elimina.
+- **Due quaderni affiancati**: "Apri accanto" dalla selezione, oppure ⋮ → "Apri un altro quaderno accanto"
+  dall'editor, apre una seconda finestra di Tratto nello schermo diviso (per esempio un PDF da una parte e gli
+  appunti dall'altra). Lo stesso quaderno non si apre in due finestre insieme, così i salvataggi non si pestano.
 - Copertine generate dalla prima pagina.
 
 ### 📤 Esportazione e sincronizzazione
@@ -200,6 +203,7 @@ cd tools/inkjvm && ./gradlew run
 ```
 app/src/main/java/com/caro/tratto/
 ├── MainActivity.kt          libreria ⇄ grafo ⇄ editor, PDF e note Samsung ricevuti da altre app
+├── Windows.kt               finestre in più (schermo diviso): quale quaderno è aperto dove
 ├── ink/                     pennelli (famiglie androidx.ink, pressione, stabilizzazione)
 ├── model/                   quaderno, pagine, tratti, collegamenti; motivi della carta
 ├── editor/                  EditorView: input della penna, zoom e scorrimento, una RenderNode per pagina,
@@ -239,7 +243,7 @@ Ogni versione nuova di `strokes.bin` legge anche quelle vecchie.
 
 ## Stato
 
-Il progetto è giovane (versione **1.4.3**) e va avanti a piccoli passi: un miglioramento per versione, provato in
+Il progetto è giovane (versione **1.5**) e va avanti a piccoli passi: un miglioramento per versione, provato in
 emulatore e poi sul tablet. Le prossime idee:
 
 - caselle di testo (servirebbero anche per il testo digitato delle note di Samsung Notes);

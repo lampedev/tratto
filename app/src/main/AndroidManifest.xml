@@ -37,6 +37,18 @@
             </intent-filter>
         </activity>
 
+        <!-- finestra in più (schermo diviso, due quaderni affiancati): ogni apertura è un task suo,
+             che sparisce dalle app recenti quando si chiude -->
+        <activity
+            android:name=".WindowActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:exported="false"
+            android:launchMode="standard"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

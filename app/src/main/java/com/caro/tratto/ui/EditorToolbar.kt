@@ -124,6 +124,8 @@ internal class ToolbarActions(
     val onSetQuickSize: (index: Int, level: Int) -> Unit,
     val onZoom: (Int) -> Unit,
     val onAppSettings: () -> Unit,
+    /** Apre un'altra finestra di Tratto accanto (schermo diviso), sulla libreria. */
+    val onNewWindow: () -> Unit,
     val onToggleFavorite: () -> Unit,
     val onTags: () -> Unit,
     val onExport: (ExportKind) -> Unit,
@@ -720,6 +722,11 @@ private fun MoreMenu(state: ToolbarState, actions: ToolbarActions) {
                     )
                 }
             }
+            DropdownMenuItem(
+                text = { Text("Apri un altro quaderno accanto") },
+                leadingIcon = { Icon(TrattoIcons.NewWindow, null) },
+                onClick = { open = false; actions.onNewWindow() },
+            )
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(if (state.favorite) "Togli dai preferiti" else "Aggiungi ai preferiti") },

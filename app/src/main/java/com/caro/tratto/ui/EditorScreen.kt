@@ -555,6 +555,10 @@ fun EditorScreen(
                     },
                     onZoom = { editor?.setZoomPercent(it) },
                     onAppSettings = { showAppSettings = true },
+                    onNewWindow = {
+                        saveNow()
+                        com.caro.tratto.Windows.openNew(context)
+                    },
                     onTags = {
                         doc?.let { d ->
                             noteTags = d.meta.tags
