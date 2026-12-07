@@ -193,6 +193,9 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
         var w = 0
         var h = 0
         var gen = -1
+        var layered = false
+        /** Ha tratti con un contorno: si disegna (se no il nodo resta vuoto). */
+        var drawable = false
         // riquadro del gruppo nella pagina (pixel alla scala registrata), per saltarlo fuori schermo
         var left = 0
         var top = 0
@@ -325,8 +328,8 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
             val visR = (width + margin - left) / k
             val visT = (-margin - top) / k
             val visB = (height + margin - top) / k
-            for (ch in pn.hi) if (ch.strokes.isNotEmpty() && ch.node.hasDisplayList() && ch.right > visL && ch.left < visR && ch.bottom > visT && ch.top < visB) canvas.drawRenderNode(ch.node)
-            for (ch in pn.ink) if (ch.strokes.isNotEmpty() && ch.node.hasDisplayList() && ch.right > visL && ch.left < visR && ch.bottom > visT && ch.top < visB) canvas.drawRenderNode(ch.node)
+            for (ch in pn.hi) drawChunk(canvas, ch, visL, visR, visT, visB)
+            for (ch in pn.ink) drawChunk(canvas, ch, visL, visR, visT, visB)
             canvas.restore()
             drawLinks(canvas, d, i, left, top, s)
         }
@@ -339,6 +342,18 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
             removeCallbacks(requestDetails)
             postDelayed(requestDetails, 140)
         }
+    }
+
+    /**
+     * Un gruppo di tratti, se è dentro la zona visibile. Android butta la registrazione dei nodi che
+     * per un po' non si disegnano (pagina o gruppo fuori schermo): qui si rifà prima di disegnarlo,
+     * altrimenti tornando su una pagina restavano foglio e foto senza scritte.
+     */
+    private fun drawChunk(canvas: Canvas, ch: Chunk, visL: Float, visR: Float, visT: Float, visB: Float) {
+        if (!ch.drawable) return
+        if (ch.right <= visL || ch.left >= visR || ch.bottom <= visT || ch.top >= visB) return
+        if (!ch.node.hasDisplayList()) recordChunk(ch)
+        if (ch.node.hasDisplayList()) canvas.drawRenderNode(ch.node)
     }
 
     /** Tratti selezionati, sopra la pagina, con la trasformazione corrente (pochi tratti: diretto). */
@@ -460,60 +475,74 @@ internal class PagesView(context: Context, private val vp: Viewport) : View(cont
         for (k in chunks.indices) {
             val ch = chunks[k]
             val m = members[k]
-            if (ch.scale == s && ch.w == w && ch.h == h && ch.gen == renderGen && sameStrokes(ch.strokes, m)) continue
+            val same = ch.scale == s && ch.w == w && ch.h == h && ch.gen == renderGen && ch.layered == layered && sameStrokes(ch.strokes, m)
+            // stesso gruppo e registrazione ancora lì: niente da fare
+            if (same && (!ch.drawable || ch.node.hasDisplayList())) continue
             ch.strokes = m
             ch.scale = s
             ch.w = w
             ch.h = h
             ch.gen = renderGen
+            ch.layered = layered
             redone++
-            if (m.isEmpty()) {
-                ch.node.discardDisplayList()
-                continue
-            }
-            // riquadro dei tratti in pixel (più un margine per l'antialiasing), dentro il foglio
-            var minX = Float.MAX_VALUE
-            var minY = Float.MAX_VALUE
-            var maxX = -Float.MAX_VALUE
-            var maxY = -Float.MAX_VALUE
-            for (ns in m) {
-                val b = ns.stroke.shape.computeBoundingBox() ?: continue
-                if (b.xMin < minX) minX = b.xMin
-                if (b.yMin < minY) minY = b.yMin
-                if (b.xMax > maxX) maxX = b.xMax
-                if (b.yMax > maxY) maxY = b.yMax
-            }
-            if (minX > maxX) {
-                ch.node.discardDisplayList()
-                continue
-            }
-            val left = (floor(minX * s).toInt() - BOUNDS_PAD).coerceIn(0, w)
-            val top = (floor(minY * s).toInt() - BOUNDS_PAD).coerceIn(0, h)
-            val right = (ceil(maxX * s).toInt() + BOUNDS_PAD).coerceIn(left + 1, maxOf(w, left + 1))
-            val bottom = (ceil(maxY * s).toInt() + BOUNDS_PAD).coerceIn(top + 1, maxOf(h, top + 1))
-            ch.node.setPosition(left, top, right, bottom)
-            ch.node.clipToBounds = true
-            ch.left = left
-            ch.top = top
-            ch.right = right
-            ch.bottom = bottom
-            val bw = right - left
-            val bh = bottom - top
-            // immagine solo se di misura ragionevole: con lo zoom forte si disegna diretto come prima
-            ch.node.setUseCompositingLayer(layered && bw <= LAYER_MAX_SIDE && bh <= LAYER_MAX_SIDE && bw.toLong() * bh <= LAYER_MAX_PIXELS, null)
-            val c = ch.node.beginRecording()
-            try {
-                // Il canvas va portato in coordinate pagina: CanvasStrokeRenderer NON applica
-                // strokeToScreenTransform al canvas, la usa solo per l'antialiasing.
-                c.translate(-left.toFloat(), -top.toFloat())
-                c.scale(s, s)
-                strokeMatrix.setScale(s, s)
-                for (ns in m) drawStroke(c, ns, strokeMatrix)
-            } finally {
-                ch.node.endRecording()
-            }
+            recordChunk(ch)
         }
         return redone
+    }
+
+    /** Registra il gruppo [ch] (tratti, scala e misura già dentro) nel suo nodo, grande quanto i tratti. */
+    private fun recordChunk(ch: Chunk) {
+        val m = ch.strokes
+        val s = ch.scale
+        val w = ch.w
+        val h = ch.h
+        ch.drawable = false
+        if (m.isEmpty()) {
+            ch.node.discardDisplayList()
+            return
+        }
+        // riquadro dei tratti in pixel (più un margine per l'antialiasing), dentro il foglio
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (ns in m) {
+            val b = ns.stroke.shape.computeBoundingBox() ?: continue
+            if (b.xMin < minX) minX = b.xMin
+            if (b.yMin < minY) minY = b.yMin
+            if (b.xMax > maxX) maxX = b.xMax
+            if (b.yMax > maxY) maxY = b.yMax
+        }
+        if (minX > maxX) {
+            ch.node.discardDisplayList()
+            return
+        }
+        val left = (floor(minX * s).toInt() - BOUNDS_PAD).coerceIn(0, w)
+        val top = (floor(minY * s).toInt() - BOUNDS_PAD).coerceIn(0, h)
+        val right = (ceil(maxX * s).toInt() + BOUNDS_PAD).coerceIn(left + 1, maxOf(w, left + 1))
+        val bottom = (ceil(maxY * s).toInt() + BOUNDS_PAD).coerceIn(top + 1, maxOf(h, top + 1))
+        ch.node.setPosition(left, top, right, bottom)
+        ch.node.clipToBounds = true
+        ch.left = left
+        ch.top = top
+        ch.right = right
+        ch.bottom = bottom
+        val bw = right - left
+        val bh = bottom - top
+        // immagine solo se di misura ragionevole: con lo zoom forte si disegna diretto come prima
+        ch.node.setUseCompositingLayer(ch.layered && bw <= LAYER_MAX_SIDE && bh <= LAYER_MAX_SIDE && bw.toLong() * bh <= LAYER_MAX_PIXELS, null)
+        val c = ch.node.beginRecording()
+        try {
+            // Il canvas va portato in coordinate pagina: CanvasStrokeRenderer NON applica
+            // strokeToScreenTransform al canvas, la usa solo per l'antialiasing.
+            c.translate(-left.toFloat(), -top.toFloat())
+            c.scale(s, s)
+            strokeMatrix.setScale(s, s)
+            for (ns in m) drawStroke(c, ns, strokeMatrix)
+        } finally {
+            ch.node.endRecording()
+        }
+        ch.drawable = true
     }
 
     private fun sameStrokes(a: List<NoteStroke>, b: List<NoteStroke>): Boolean {
