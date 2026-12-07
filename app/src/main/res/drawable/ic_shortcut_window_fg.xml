@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scorciatoia "Nuova finestra": due riquadri affiancati, + in quello di destra (come TrattoIcons.NewWindow).
+     108x108 come le icone adattive, disegno dentro la zona sicura. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
+        <path android:strokeColor="#2F4A6D" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M4,4.5h16a1,1 0 0 1 1,1v13a1,1 0 0 1 -1,1H4a1,1 0 0 1 -1,-1v-13a1,1 0 0 1 1,-1z M12,4.5v15" />
+        <path android:strokeColor="#D97757" android:strokeWidth="1.8" android:strokeLineCap="round"
+            android:pathData="M16.5,9.5v5 M14,12h5" />
+    </group>
+</vector>

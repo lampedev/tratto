@@ -9,11 +9,21 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Tratto">
 
+        <!-- Tratto si può aprire più volte (schermo diviso con Tratto da entrambe le parti, finestre
+             pop-up): il sistema mostra i comandi per una nuova finestra (Android 15+) -->
+        <property
+            android:name="android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI"
+            android:value="true" />
+
+        <!-- singleInstancePerTask: icona, "Apri con" e "Condividi" tornano alla finestra già aperta
+             (come singleTask), ma chi chiede un task nuovo (schermo diviso, pop-up, "Nuova finestra")
+             ottiene un'altra finestra di Tratto -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleInstancePerTask"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -23,9 +23,10 @@ import com.caro.tratto.ui.LibraryScreen
 import com.caro.tratto.ui.TrattoTheme
 
 /**
- * La finestra di Tratto: libreria, grafo ed editor. Quella principale (icona, "Apri con", "Condividi")
- * è una sola; le finestre in più ([WindowActivity], vedi [Windows]) sono la stessa schermata in un
- * task a parte, da affiancare nello schermo diviso.
+ * La finestra di Tratto: libreria, grafo ed editor. Icona, "Apri con" e "Condividi" tornano alla
+ * finestra già aperta; il sistema (schermo diviso, pop-up) può aprirne altre, ognuna in un task suo.
+ * Le finestre aperte da Tratto stesso ([WindowActivity], vedi [Windows]) si chiudono tornando
+ * indietro dalla libreria.
  */
 open class MainActivity : ComponentActivity() {
 
@@ -38,6 +39,7 @@ open class MainActivity : ComponentActivity() {
         requestMaxRefreshRate()
         if (savedInstanceState == null) incoming = filesFrom(intent)
         Windows.created()
+        if (savedInstanceState == null) Windows.publishShortcut(applicationContext)
         val secondary = this is WindowActivity
         // finestra in più aperta su un quaderno preciso
         val startId = if (savedInstanceState == null) intent?.getStringExtra(EXTRA_NOTEBOOK) else null
