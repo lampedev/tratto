@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import com.caro.tratto.data.NotebookRepository
 import com.caro.tratto.ui.EditorScreen
 import com.caro.tratto.ui.GraphScreen
+import com.caro.tratto.ui.LAST_PAGE
 import com.caro.tratto.ui.LibraryScreen
 import com.caro.tratto.ui.TrattoTheme
 
@@ -47,7 +48,7 @@ open class MainActivity : ComponentActivity() {
         setContent {
             TrattoTheme {
                 var openId by rememberSaveable { mutableStateOf<String?>(null) }
-                var openPage by rememberSaveable { mutableStateOf(0) }
+                var openPage by rememberSaveable { mutableStateOf(LAST_PAGE) }
                 var recentView by rememberSaveable { mutableStateOf(false) }
                 var libraryVersion by remember { mutableStateOf(0) }
                 var folder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -61,7 +62,7 @@ open class MainActivity : ComponentActivity() {
                 var openPointX by rememberSaveable { mutableStateOf(Float.NaN) }
                 var openPointY by rememberSaveable { mutableStateOf(Float.NaN) }
                 var linkBack by rememberSaveable { mutableStateOf("") }
-                fun open(id: String, page: Int, pageId: String? = null, x: Float = Float.NaN, y: Float = Float.NaN) {
+                fun open(id: String, page: Int = LAST_PAGE, pageId: String? = null, x: Float = Float.NaN, y: Float = Float.NaN) {
                     // lo stesso quaderno in due finestre: i salvataggi dell'una cancellerebbero quelli dell'altra
                     if (Windows.isOpenElsewhere(id, taskId)) {
                         android.widget.Toast.makeText(this@MainActivity, "Questo quaderno è già aperto in un'altra finestra", android.widget.Toast.LENGTH_LONG).show()
@@ -78,7 +79,7 @@ open class MainActivity : ComponentActivity() {
                     linkBack = ""
                     libraryVersion++
                 }
-                LaunchedEffect(Unit) { startId?.let { open(it, 0) } }
+                LaunchedEffect(Unit) { startId?.let { open(it) } }
                 // più finestre: tornando su questa si rilegge la libreria se un'altra ha cambiato qualcosa
                 val focused = LocalWindowInfo.current.isWindowFocused
                 var seenChanges by remember { mutableStateOf(NotebookRepository.changes.get()) }
@@ -100,7 +101,7 @@ open class MainActivity : ComponentActivity() {
                 val id = openId
                 if (id == null && graphView) {
                     BackHandler { graphView = false }
-                    GraphScreen(repository = repository, onBack = { graphView = false }, onOpen = { open(it, 0) })
+                    GraphScreen(repository = repository, onBack = { graphView = false }, onOpen = { open(it) })
                 } else if (id == null) {
                     // indietro dalla libreria di una finestra in più la chiude (non resta fra le recenti)
                     if (secondary) BackHandler { finishAndRemoveTask() }
@@ -109,8 +110,7 @@ open class MainActivity : ComponentActivity() {
                         refreshKey = libraryVersion,
                         currentFolder = folder,
                         onFolderChange = { folder = it },
-                        onOpen = { open(it, 0) },
-                        onOpenPage = { id, p -> open(id, p) },
+                        onOpen = { open(it) },
                         recentView = recentView,
                         onRecentView = { recentView = it },
                         favoritesView = favoritesView,

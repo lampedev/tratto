@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.caro.tratto.data.ImageLoader
 import com.caro.tratto.data.NotebookRepository
 import com.caro.tratto.data.PdfPages
+import com.caro.tratto.data.LastPositions
 import com.caro.tratto.data.RecentNotebooks
 import com.caro.tratto.editor.EditorListener
 import com.caro.tratto.editor.EditorView
@@ -89,12 +90,16 @@ internal enum class ExportKind(val label: String) {
     PNG_ALL("PNG – tutte le pagine"),
 }
 
+/** Per [EditorScreen]: il quaderno si apre dove lo si era lasciato (la prima volta, dall'inizio). */
+const val LAST_PAGE = -1
+
 @Composable
 fun EditorScreen(
     repository: NotebookRepository,
     notebookId: String,
     onBack: () -> Unit,
-    startPage: Int = 0,
+    /** Pagina da cui aprire; [LAST_PAGE] = dove si era rimasti. */
+    startPage: Int = LAST_PAGE,
     /** Arrivo da un collegamento: pagina (per id, se c'è ancora) e punto da mettere al centro. */
     startPageId: String? = null,
     startPoint: PointF? = null,
@@ -291,6 +296,12 @@ fun EditorScreen(
     }
 
     var loadProgress by remember { mutableFloatStateOf(0f) }
+    val recent = remember { RecentNotebooks(context) }
+    val positions = remember { LastPositions(context) }
+    var lastPosition by remember { mutableStateOf<LastPositions.Position?>(null) }
+    fun savePosition() {
+        editor?.position()?.let { positions.set(notebookId, it) }
+    }
 
     LaunchedEffect(notebookId) {
         try {
@@ -304,6 +315,11 @@ fun EditorScreen(
                 repository.build(raw, cancelled = { job?.isActive == false }) { loadProgress = it }
             }
             android.util.Log.i("Tratto", "quaderno aperto: ${raw.raw.strokeCount} tratti in ${SystemClock.uptimeMillis() - t0} ms")
+            // dove si era rimasti; per i quaderni aperti prima della 1.5.4 vale la pagina dei recenti
+            if (startPage == LAST_PAGE) lastPosition = withContext(Dispatchers.IO) {
+                positions.get(notebookId)
+                    ?: recent.list().firstOrNull { it.notebookId == notebookId }?.let { LastPositions.Position(it.page, Float.NaN) }
+            }
             doc = loaded.doc
             favorite = loaded.doc.meta.favorite
             pageCount = loaded.doc.pages.size
@@ -318,17 +334,17 @@ fun EditorScreen(
 
     // quaderni recenti: il quaderno va in cima con la pagina che si sta guardando (dopo un attimo,
     // così le pagine solo attraversate scorrendo non contano)
-    val recent = remember { RecentNotebooks(context) }
     LaunchedEffect(doc, page, editVersion) {
         if (doc == null) return@LaunchedEffect
         delay(1500)
         val p = page
+        savePosition()
         AppIo.scope.launch { recent.record(notebookId, p) }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { saveNow(leaving = true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { savePosition(); saveNow(leaving = true) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { saveNow(leaving = true) }
-    DisposableEffect(Unit) { onDispose { saveNow(leaving = true) } }
+    DisposableEffect(Unit) { onDispose { savePosition(); saveNow(leaving = true) } }
 
     fun selectTool(kind: ToolKind) {
         activeTool = kind
@@ -673,7 +689,13 @@ fun EditorScreen(
                                 v.zoomLocked = zoomLocked
                                 v.sizeFollowsZoom = sizeFollowsZoom
                                 v.setTool(tools.getValue(activeTool))
-                                v.startPage = startPageId?.let { id -> d.pages.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: startPage
+                                val last = lastPosition
+                                if (startPage == LAST_PAGE && last != null) {
+                                    v.startPage = last.page
+                                    v.startTop = last.top
+                                } else {
+                                    v.startPage = startPageId?.let { id -> d.pages.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: startPage
+                                }
                                 v.startPoint = startPoint
                                 v.setDocument(d)
                                 editor = v

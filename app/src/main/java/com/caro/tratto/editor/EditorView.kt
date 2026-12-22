@@ -23,6 +23,7 @@ import androidx.ink.geometry.ImmutableVec
 import androidx.ink.geometry.Intersection.intersects
 import androidx.ink.strokes.Stroke
 import androidx.input.motionprediction.MotionEventPredictor
+import com.caro.tratto.data.LastPositions
 import com.caro.tratto.ink.Brushes
 import com.caro.tratto.model.NoteStroke
 import com.caro.tratto.model.NotebookDocument
@@ -115,8 +116,11 @@ class EditorView(context: Context) : FrameLayout(context) {
     private val palmMajorPx = resources.displayMetrics.xdpi / 25.4f * 22f   // contatto > 22 mm = palmo
     private var needsFit = true
 
-    /** Pagina da mostrare alla prima apertura (dalla cronologia delle pagine recenti). */
+    /** Pagina da mostrare alla prima apertura (dove si era rimasti, o l'arrivo di un collegamento). */
     var startPage = 0
+
+    /** Bordo alto della vista rispetto a [startPage] (punti, vedi [position]); NaN = dall'inizio della pagina. */
+    var startTop = Float.NaN
 
     /** Punto (punti della pagina [startPage]) da mettere al centro alla prima apertura: arrivo da un collegamento. */
     var startPoint: PointF? = null
@@ -478,6 +482,17 @@ class EditorView(context: Context) : FrameLayout(context) {
 
     fun currentPageIndex(): Int = if (height > 0) vp.nearestPage(height / 2f) else 0
 
+    /**
+     * Dove si è adesso, per riaprire il quaderno qui; null se la vista non è ancora a posto. Si riapre
+     * a tutta larghezza: se si è ingranditi conta il punto al centro dello schermo.
+     */
+    fun position(): LastPositions.Position? {
+        if (doc == null || height <= 0 || needsFit) return null
+        val page = currentPageIndex()
+        val top = if (vp.scale == vp.fitScale) vp.toDocY(0f) else vp.toDocY(height / 2f) - height / 2f / vp.fitScale
+        return LastPositions.Position(page, top - vp.pageTop(page))
+    }
+
     /** Da chiamare dopo aver cambiato doc.meta (formato o stile del foglio). */
     fun onPageSetupChanged() {
         val d = doc ?: return
@@ -513,8 +528,13 @@ class EditorView(context: Context) : FrameLayout(context) {
         if (needsFit) {
             val p = startPage.coerceIn(0, maxOf(0, vp.pageCount - 1))
             val point = startPoint
-            vp.offsetY = if (point != null) h / 2f - (vp.pageTop(p) + point.y) * vp.scale else marginPx - vp.pageTop(p) * vp.scale
+            vp.offsetY = when {
+                point != null -> h / 2f - (vp.pageTop(p) + point.y) * vp.scale
+                !startTop.isNaN() && p == startPage -> -(vp.pageTop(p) + startTop) * vp.scale
+                else -> marginPx - vp.pageTop(p) * vp.scale
+            }
             startPage = 0
+            startTop = Float.NaN
             startPoint = null
             needsFit = false
         } else {

@@ -98,7 +98,6 @@ fun LibraryScreen(
     /** Vista "Pagine recenti" e apertura di un quaderno su una pagina precisa. */
     recentView: Boolean = false,
     onRecentView: (Boolean) -> Unit = {},
-    onOpenPage: (String, Int) -> Unit = { id, _ -> onOpen(id) },
     /** File arrivati da altre app (PDF, note di Samsung Notes) da importare. */
     incoming: List<android.net.Uri> = emptyList(),
     onIncomingHandled: () -> Unit = {},
@@ -584,8 +583,6 @@ fun LibraryScreen(
                             onClick = {
                                 when {
                                     selecting -> selNb = selNb.toggle(meta.id)
-                                    // dai recenti si riapre sull'ultima pagina guardata
-                                    recentView && !searching -> onOpenPage(meta.id, recentById[meta.id]?.page ?: 0)
                                     else -> onOpen(meta.id)
                                 }
                             },

@@ -11,7 +11,7 @@ Inchiostro a bassa latenza, PDF **vettoriali** nitidi a qualsiasi zoom, tutto of
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![androidx.ink](https://img.shields.io/badge/androidx.ink-1.1-1E63D6)
-![Versione](https://img.shields.io/badge/versione-1.5.3-D97757)
+![Versione](https://img.shields.io/badge/versione-1.5.4-D97757)
 ![Permessi](https://img.shields.io/badge/permessi-nessuno-2E7D32)
 
 </div>
@@ -124,7 +124,8 @@ qualsiasi tablet Android 14+ con un pennino.
 
 ### 🗂️ Libreria
 - Cartelle annidate in 12 colori, quaderni **preferiti** sempre in cima, **tag** colorati e **ricerca** in tutte le cartelle, senza badare a maiuscole e accenti.
-- **Recenti**: i quaderni aperti di recente si riaprono sulla pagina dove li avevi lasciati.
+- **Riapri dove eri rimasto**: ogni quaderno o PDF si riapre sull'ultima pagina guardata, da qualunque punto della
+  libreria. **Recenti** elenca gli ultimi aperti.
 - Ordine per nome ("Lezione 2" viene prima di "Lezione 10"), per data di creazione o per ultima modifica.
 - Selezione multipla con pressione lunga: sposta, rinomina, colora, aggiungi tag, esporta, elimina.
 - **Tratto aperto due volte**: come Samsung Notes, si può scegliere Tratto per entrambe le metà dello schermo
@@ -250,7 +251,7 @@ Ogni versione nuova di `strokes.bin` legge anche quelle vecchie.
 
 ## Stato
 
-Il progetto è giovane (versione **1.5.3**) e va avanti a piccoli passi: un miglioramento per versione, provato in
+Il progetto è giovane (versione **1.5.4**) e va avanti a piccoli passi: un miglioramento per versione, provato in
 emulatore e poi sul tablet. Le prossime idee:
 
 - caselle di testo (servirebbero anche per il testo digitato delle note di Samsung Notes);

@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
 class NotebookRepository(context: Context) {
 
     private val root = File(context.filesDir, "notebooks").apply { mkdirs() }
+    private val lastPositions = LastPositions(context)
 
     private fun lockFor(id: String) = locks.getOrPut(id) { Any() }
     private fun dirOf(id: String) = File(root, id)
@@ -583,6 +584,7 @@ class NotebookRepository(context: Context) {
 
     fun delete(id: String) {
         synchronized(lockFor(id)) { dirOf(id).deleteRecursively() }
+        lastPositions.remove(id)
         changes.incrementAndGet()
     }
 

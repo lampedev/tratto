@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * Quaderni aperti di recente, il più recente per primo (filesDir/recent.json), ognuno con l'ultima
- * pagina guardata: dalla libreria si riapre proprio lì.
+ * pagina guardata. Dove riaprire un quaderno lo dice [LastPositions].
  */
 class RecentNotebooks(context: Context) {
 
