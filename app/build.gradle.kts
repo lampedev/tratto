@@ -13,8 +13,8 @@ android {
         minSdk = 34
         targetSdk = 36
         // dalla 1.4.1: maggiore·1000 + minore·10 + correzione (1.4 era 104), così la 1.5 sarà 1050
-        versionCode = 1054
-        versionName = "1.5.4"
+        versionCode = 1055
+        versionName = "1.5.5"
     }
 
     buildTypes {

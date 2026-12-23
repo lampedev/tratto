@@ -72,6 +72,7 @@ internal class ToolbarState(
     val fingerDrawing: Boolean,
     val fullscreen: Boolean = false,
     val eraserPartial: Boolean,
+    val eraserHighlighterOnly: Boolean,
     val penPressure: Int,
     val penStabilization: Int,
     val shapeRecognition: Boolean,
@@ -110,6 +111,7 @@ internal class ToolbarActions(
     val onToggleFinger: () -> Unit,
     val onToggleFullscreen: () -> Unit,
     val onEraserPartial: (Boolean) -> Unit,
+    val onEraserHighlighterOnly: (Boolean) -> Unit,
     val onPenFeel: (pressure: Int, stabilization: Int) -> Unit,
     val onToggleShapes: () -> Unit,
     val onToggleSmoothEdges: () -> Unit,
@@ -397,14 +399,20 @@ private fun ToolSlot(kind: ToolKind, state: ToolbarState, actions: ToolbarAction
             contentAlignment = Alignment.Center,
         ) {
             Icon(iconFor(kind), contentDescription = kind.label, tint = if (selected) InkBlue else MaterialTheme.colorScheme.onSurface)
-            if (kind != ToolKind.ERASER && kind != ToolKind.LASSO) {
+            // gomma: la barretta (colore dell'evidenziatore) compare quando cancella solo quello
+            val bar = when (kind) {
+                ToolKind.LASSO -> null
+                ToolKind.ERASER -> if (state.eraserHighlighterOnly) state.tools.getValue(ToolKind.HIGHLIGHTER).color or 0xFF000000.toInt() else null
+                else -> settings.color
+            }
+            if (bar != null) {
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 4.dp)
                         .size(width = 18.dp, height = 3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(settings.color)),
+                        .background(Color(bar)),
                 )
             }
         }
@@ -484,6 +492,19 @@ private fun ToolOptions(kind: ToolKind, state: ToolbarState, actions: ToolbarAct
                     selected = state.eraserPartial,
                     onClick = { actions.onEraserPartial(true) },
                     label = { Text("Parziale") },
+                )
+            }
+            Text("Cosa cancella", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !state.eraserHighlighterOnly,
+                    onClick = { actions.onEraserHighlighterOnly(false) },
+                    label = { Text("Tutto") },
+                )
+                FilterChip(
+                    selected = state.eraserHighlighterOnly,
+                    onClick = { actions.onEraserHighlighterOnly(true) },
+                    label = { Text("Solo evidenziatore") },
                 )
             }
         }

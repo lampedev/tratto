@@ -128,6 +128,10 @@ internal class ToolPrefs(context: Context) {
         get() = prefs.getBoolean("eraser_partial", false)
         set(value) = prefs.edit { putBoolean("eraser_partial", value) }
 
+    var eraserHighlighterOnly: Boolean
+        get() = prefs.getBoolean("eraser_highlighter_only", false)
+        set(value) = prefs.edit { putBoolean("eraser_highlighter_only", value) }
+
     var shapeRecognition: Boolean
         get() = prefs.getBoolean("shape_recognition", true)
         set(value) = prefs.edit { putBoolean("shape_recognition", value) }

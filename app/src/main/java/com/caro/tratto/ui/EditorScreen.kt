@@ -153,6 +153,7 @@ fun EditorScreen(
         }
     }
     var eraserPartial by remember { mutableStateOf(prefs.eraserPartial) }
+    var eraserHighlighterOnly by remember { mutableStateOf(prefs.eraserHighlighterOnly) }
     var penPressure by remember { mutableIntStateOf(prefs.penPressure) }
     var penStabilization by remember { mutableIntStateOf(prefs.penStabilization) }
     var shapeRecognition by remember { mutableStateOf(prefs.shapeRecognition) }
@@ -505,6 +506,7 @@ fun EditorScreen(
                     fingerDrawing = fingerDrawing,
                     fullscreen = fullscreen,
                     eraserPartial = eraserPartial,
+                    eraserHighlighterOnly = eraserHighlighterOnly,
                     penPressure = penPressure,
                     penStabilization = penStabilization,
                     shapeRecognition = shapeRecognition,
@@ -576,6 +578,11 @@ fun EditorScreen(
                         eraserPartial = partial
                         prefs.eraserPartial = partial
                         editor?.eraserPartial = partial
+                    },
+                    onEraserHighlighterOnly = { only ->
+                        eraserHighlighterOnly = only
+                        prefs.eraserHighlighterOnly = only
+                        editor?.eraserHighlighterOnly = only
                     },
                     onPenFeel = { p, st ->
                         penPressure = p
@@ -681,6 +688,7 @@ fun EditorScreen(
                                 v.pdfPages = pdfPages
                                 v.fingerDrawing = fingerDrawing
                                 v.eraserPartial = eraserPartial
+                                v.eraserHighlighterOnly = eraserHighlighterOnly
                                 v.penVariant = PenFeel.encode(penPressure, penStabilization)
                                 v.shapeRecognition = shapeRecognition
                                 v.smoothEdges = smoothEdges

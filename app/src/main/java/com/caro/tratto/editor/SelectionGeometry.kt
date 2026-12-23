@@ -124,12 +124,16 @@ internal fun splitByEraser(ns: NoteStroke, ax: Float, ay: Float, bx: Float, by: 
             val t0 = si.elapsedTimeMillis
             for (k in i until j) {
                 inputs.populate(k, si)
-                out.add(
-                    si.toolType, si.x, si.y, si.elapsedTimeMillis - t0,
-                    si.strokeUnitLengthCm, si.pressure, si.tiltRadians, si.orientationRadians,
-                )
+                // input doppi nei tratti importati: si saltano, come in transformStroke
+                try {
+                    out.add(
+                        si.toolType, si.x, si.y, si.elapsedTimeMillis - t0,
+                        si.strokeUnitLengthCm, si.pressure, si.tiltRadians, si.orientationRadians,
+                    )
+                } catch (_: IllegalArgumentException) {
+                }
             }
-            pieces.add(NoteStroke(ns.tool, Stroke(ns.stroke.brush, out), ns.variant))
+            if (out.size > 0) pieces.add(NoteStroke(ns.tool, Stroke(ns.stroke.brush, out), ns.variant))
         }
         i = j
     }

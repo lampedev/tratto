@@ -76,6 +76,10 @@ class EditorView(context: Context) : FrameLayout(context) {
 
     /** Gomma parziale (cancella solo la parte toccata) invece che a tratto intero. */
     var eraserPartial = false
+
+    /** La gomma tocca solo l'evidenziatore: la scrittura sotto o sopra resta. */
+    var eraserHighlighterOnly = false
+
     /** Bordi extra-morbidi: tratti finiti disegnati come path (vedi PagesView.pathRendering). */
     var smoothEdges: Boolean
         get() = pagesView.pathRendering
@@ -939,7 +943,7 @@ class EditorView(context: Context) : FrameLayout(context) {
         var i = strokes.size - 1
         while (i >= 0) {
             val ns = strokes[i]
-            val b = boundsOf(ns)
+            val b = if (eraserHighlighterOnly && ns.tool != ToolKind.HIGHLIGHTER) null else boundsOf(ns)
             if (b != null && b.right >= minX && b.left <= maxX && b.bottom >= minY && b.top <= maxY) {
                 val hit = if (degenerate) {
                     val box = degenerateBox
